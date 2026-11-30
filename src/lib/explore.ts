@@ -7,9 +7,10 @@
 //   one       ◉ one of you: from one partner's world (Act 1 marked "Not yet", a place they want to show
 //             the other, the "places you love" list and the perfect date in "Just met"), or a dream that
 //             one of them has been to
-//   neither   ○ neither yet: a dream neither has been to
+//   neither   ○ dreams: a dream neither has been to
 // The most explored state wins, and places within 50 km merge, taking the most explored state.
 // The places to explore (the hero number, and the rings on the large globe) are the ◉ and ○ places.
+import { copy } from '../data/copy';
 import { byId, JUST_MET, originText, type BankQuestion, type Tier } from '../data/bank';
 import { distanceKm } from './shape/geo';
 import { MERGE_KM } from './shape/polygon';
@@ -101,7 +102,7 @@ function sources(args: StateArgs): Source[] {
       } else if (q.kind === 'mine' || q.kind === 'show') {
         state = nearAny(place, otherVisits) ? 'together' : 'one';
       } else {
-        // a dream: neither yet, unless one or both of them have been there
+        // a dream (○), unless one or both of you have been there
         const mine = nearAny(place, ownVisits), theirs = nearAny(place, otherVisits);
         state = mine && theirs ? 'together' : mine || theirs ? 'one' : 'neither';
       }
@@ -201,4 +202,32 @@ export function spinPick<T extends { bothDream: boolean }>(places: T[], random: 
   let r = random * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < places.length; i++) { r -= weights[i]; if (r < 0) return places[i]; }
   return places[places.length - 1];
+}
+
+/**
+ * An origin phrase in the couple's own voice, for shared images (v10 section 1): "where you laughed hardest" →
+ * "where we laughed hardest", "your next anniversary" → "our next anniversary", "changed you" → "changed us".
+ * Phrases that only use names are unchanged.
+ */
+export function weVoice(origin: string): string {
+  return origin
+    .replace(/\byour\b/g, 'our').replace(/\bYour\b/g, 'Our')
+    .replace(/\byou (both|were|laughed|met|had|went|knew|fell|saw)\b/g, 'we $1').replace(/\bYou (both)\b/g, 'We $1')
+    .replace(/\byou\b/g, 'us');
+}
+
+/**
+ * The poster's highlight line (v10 section 5), in both voices. After a spin this session: "Next stop: Bali".
+ * Before: the first dream you both named, or else the first place in the explore list with where it came from.
+ * Place names hidden: "We have places waiting". Nothing left to explore: no line.
+ */
+export function highlightLines(entries: ExploreEntry[], o: { showPlace: boolean; nextStop?: string }): { we: string; you: string } | undefined {
+  const open = entries.filter(e => !e.went);
+  if (!open.length) return undefined;
+  if (!o.showPlace) return { we: copy.placesWaitingWe, you: copy.placesWaitingYou };
+  if (o.nextStop) return { we: copy.nextStopLine(o.nextStop), you: copy.nextStopLine(o.nextStop) };
+  const dream = open.find(e => e.bothDream);
+  if (dream) return { we: copy.bothDreamWe(dream.place.name), you: copy.bothDreamYou(dream.place.name) };
+  const first = open[0];
+  return { we: copy.waitingWe(first.place.name, weVoice(first.origin)), you: copy.waitingYou(first.place.name, first.origin) };
 }

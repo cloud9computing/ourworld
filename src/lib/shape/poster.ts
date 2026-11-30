@@ -22,8 +22,15 @@ export type PosterOptions = {
    * CSS can bring it in on the timeline; the silver shapes slide into the large globe and the pink outline draws.
    */
   build?: boolean;
-  /** Places still to explore (the ◉ and ○ places), and the first of them with where it came from. */
-  explore: { count: number; next?: { name: string; origin: string } };
+  /** Places still to explore (the ◉ and ○ places). */
+  explore: { count: number };
+  /** The highlight line in both voices (v10 section 5; from lib/explore highlightLines). None: no line. */
+  highlight?: { we: string; you: string };
+  /**
+   * v10: 'image' (default) is what gets shared, in the couple's voice, with the footer and link. 'screen' is the
+   * in-app poster, in the app's voice: cropped to the safe area, with the number card and its pill, no footer.
+   */
+  variant?: 'image' | 'screen';
   land: ArrayLike<number>;
   link: string;
   fontCss?: string;
@@ -39,18 +46,42 @@ const mono = (x: number, y: number, text: string, size: number, extra = '') =>
 const serif = (x: number, y: number, text: string, size: number, fill: string = LOOK.cream) =>
   `<text x="${x}" y="${y}" text-anchor="middle" font-family="Instrument Serif, serif" font-style="italic" font-size="${size}" fill="${fill}">${text}</text>`;
 
+/**
+ * Where everything sits (v10 section 2). On the 1080 x 1920 story, everything that matters is inside y = 250 to
+ * 1670: Instagram covers the top and bottom 250 px. The post (1080 x 1350) drops the small globes.
+ * `card` is the in-app number card (screen variant only).
+ */
+export const LAYOUT = {
+  story: {
+    names: 335, small: { r: 100, cy: 500, ax: 330, bx: 750, label: 640 }, big: { cy: 950, r: 270 }, legend: 1268,
+    hero: 1420, caption: 1466, captionGap: 32, highlight: 1562, footer: 1636,
+    card: { x: 190, y: 1286, w: 700, h: 300, pill: 1540 }, appHighlight: 1640,
+  },
+  feed: {
+    names: 150, small: undefined, big: { cy: 540, r: 300 }, legend: 912,
+    hero: 1050, caption: 1094, captionGap: 30, highlight: 1172, footer: 1252,
+    card: { x: 190, y: 922, w: 700, h: 300, pill: 1176 }, appHighlight: 1278,
+  },
+} as const;
+
+/** The in-app screen shows the story layout cropped to its safe area (v10): this is the visible part. */
+export const SCREEN_VIEW = { y: 240, h: 1450 };
+
 export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const { w: W, h: H } = FORMATS[o.format];
   const story = o.format === 'story';
+  const app = o.variant === 'screen';
   const [na, nb] = o.names.map(n => n.trim() || 'You');
-  // story: two small charts, then the large one; feed: the large one only
-  const L = story
-    ? { big: { cy: 905, r: 350 }, legend: 1318, hero: 1410, share: 1580, of: 1630, support: 1690, dream: 1752, cta: 1852 }
-    : { big: { cy: 430, r: 330 }, legend: 822, hero: 902, share: 1052, of: 1098, support: 1154, dream: 1208, cta: 1300 };
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  const L = LAYOUT[o.format];
+  const view = app ? `0 ${SCREEN_VIEW.y} ${W} ${SCREEN_VIEW.h}` : `0 0 ${W} ${H}`;
+  const [vw, vh] = app ? [W, SCREEN_VIEW.h] : [W, H];
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="${view}">`;
   if (o.fontCss) s += `<style>${o.fontCss}</style>`;
-  s += `<defs><radialGradient id="neb" cx="540" cy="${L.big.cy}" r="${H * 0.55}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a0a2a" stop-opacity=".8"/><stop offset=".6" stop-color="#150818" stop-opacity=".5"/><stop offset="1" stop-color="${LOOK.bg}" stop-opacity="0"/></radialGradient></defs>`;
-  s += `<rect width="${W}" height="${H}" fill="${LOOK.bg}"/><rect width="${W}" height="${H}" fill="url(#neb)"/>`;
+  s += `<defs><radialGradient id="neb" cx="540" cy="${L.big.cy}" r="${H * 0.55}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a0a2a" stop-opacity=".8"/><stop offset=".6" stop-color="#150818" stop-opacity=".5"/><stop offset="1" stop-color="${LOOK.bg}" stop-opacity="0"/></radialGradient>`;
+  s += `<filter id="heroGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter></defs>`;
+  // in the app the poster is the screen itself: no backdrop of its own, just the glow behind the globe
+  if (!app) s += `<rect width="${W}" height="${H}" fill="${LOOK.bg}"/>`;
+  s += `<rect width="${W}" height="${H}" fill="url(#neb)"/>`;
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 150; i++) {
@@ -59,70 +90,83 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   }
 
   const exploring = o.explore.count > 0;
-
-  // 1. mine + yours: two small silver globes, at the same scale and centre as the large one. Each joins every
-  // place in that person's world, dreams included, and shows each place's marker (v7).
   const part = (name: string) => (o.build ? `<g class="pb pb-${name}">` : '<g>');
-  if (story) {
-    const small = { r: 172, cy: 250, ax: 285, bx: 795 };
+
+  // 1. names: "Aanya & Kabir", one line, shrinking for long names
+  const plainTitle = app ? copy.yourWorldTitle : copy.ourWorld;
+  const title = o.showNames ? `${esc(na)} <tspan fill="${LOOK.pink}">&amp;</tspan> ${esc(nb)}` : esc(plainTitle);
+  const titleText = o.showNames ? `${na} & ${nb}` : plainTitle;
+  let titleSize = story ? 92 : 80;
+  while (titleSize > 40 && serifWidth(titleText, titleSize) > W - 180) titleSize -= 2;
+  s += part('names') + serif(W / 2, L.names, title, titleSize) + `</g>`;
+
+  // 2. mine + yours: two small silver globes with dim labels and a dim "+" (story only)
+  const small = L.small;
+  if (small) {
     s += part('small');
     s += chartSvg(m, { cx: small.ax, cy: small.cy, r: small.r, land: o.land, mode: 'a', view: m.view, dreams: false, id: 'pa' });
     s += chartSvg(m, { cx: small.bx, cy: small.cy, r: small.r, land: o.land, mode: 'b', view: m.view, dreams: false, id: 'pb' });
-    s += `<text x="${W / 2}" y="${small.cy + 22}" text-anchor="middle" font-family="Inter, sans-serif" font-size="64" font-weight="300" fill="${LOOK.cream}">+</text>`;
+    s += `<text x="${W / 2}" y="${small.cy + 14}" text-anchor="middle" font-family="Inter, sans-serif" font-size="44" font-weight="300" fill="${LOOK.cream}" fill-opacity=".45">+</text>`;
     const la = o.showNames ? copy.yourWorld(na) : copy.mine, lb = o.showNames ? copy.yourWorld(nb) : copy.yours;
     for (const [x, label] of [[small.ax, la], [small.bx, lb]] as [number, string][]) {
-      let size = 46;
-      while (size > 28 && serifWidth(label, size) > 420) size -= 2;
-      s += serif(x, 478, esc(label), size);
+      let size = 36;
+      while (size > 24 && serifWidth(label, size) > 300) size -= 2;
+      s += serif(x, small.label, esc(label), size).replace('<text ', '<text fill-opacity=".6" ');
     }
     s += `</g>`;
   }
 
-  // 2. the large pink globe: every place in either world, one shape, ★ ◉ ○ markers, at most one label
+  // 3. the large globe: every place in either world, one shape, ★ ◉ ○ markers, ticks, at most one label
   s += part('big');
   s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po', drawIn: o.build });
   s += `</g>`;
   // building: ghosts of the two silver shapes slide down from the small globes into the large one
-  if (o.build && story) s += ghost(m, 'shapeA', 285, 250, 172, W / 2, L.big.cy, L.big.r) + ghost(m, 'shapeB', 795, 250, 172, W / 2, L.big.cy, L.big.r);
+  if (o.build && small) s += ghost(m, 'shapeA', small.ax, small.cy, small.r, W / 2, L.big.cy, L.big.r) + ghost(m, 'shapeB', small.bx, small.cy, small.r, W / 2, L.big.cy, L.big.r);
   s += part('rest');
   if (o.showPlace && m.featured) s += placeLabel(m, L.big, W);
-
-  // the legend, between the globe and the names, with the real markers
-  s += legend(W / 2, L.legend, story ? 17 : 15);
+  // 4. the legend: small and faint, a key to the picture
+  s += legend(W / 2, L.legend, 14, app ? 'app' : 'image');
   s += `</g>`;
 
-  // 3. hero: the two names, then how much is still waiting in each other's worlds
-  const title = o.showNames ? `${esc(na)} <tspan fill="${LOOK.pink}">&amp;</tspan> ${esc(nb)}` : esc(copy.ourWorld);
-  const titleText = o.showNames ? `${na} & ${nb}` : copy.ourWorld;
-  let titleSize = story ? 66 : 58;
-  while (titleSize > 34 && serifWidth(titleText, titleSize) > W - 160) titleSize -= 2;
-  s += part('names') + serif(W / 2, L.hero, title, titleSize) + `</g>`;
-  const bigSize = story ? 200 : 170;
-  // nothing left to explore: the number is the places they've been together
+  // 5. the hero number: places still waiting (or, with nothing left, the places explored together)
   const hero = String(exploring ? o.explore.count : m.counts.places);
-  s += part('hero') + serif(W / 2, L.share, hero, bigSize, LOOK.pink).replace('<text ', `<text class="hero-num" data-n="${hero}" `) + `</g>`;
-  s += part('rest');
-  s += mono(W / 2, L.of, exploring ? copy.toExplore : copy.exploredTogether, story ? 21 : 19, 'fill-opacity=".85"');
-  const stats = copy.placesBetween(m.counts.places, m.counts.countries);
-  s += `<text x="${W / 2}" y="${L.support}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${story ? 26 : 23}" fill="${LOOK.cream}" fill-opacity=".85">${esc(stats)}</text>`;
-
-  // 4. the next place to explore, and whose world it comes from (left out when there's nothing left)
-  if (exploring) {
-    const line = !o.showPlace || !o.explore.next ? copy.nextSomewhere : copy.nextLine(o.explore.next.name, o.explore.next.origin);
-    let size = story ? 38 : 34;
-    while (size > 22 && serifWidth(line, size) > W - 140) size -= 2;
-    s += serif(W / 2, L.dream, esc(line), size);
+  const heroSize = story ? 150 : 140;
+  const heroText = serif(W / 2, L.hero, hero, heroSize, LOOK.pink);
+  if (app && exploring) {
+    // the in-app number card: a soft pink outline around the number, caption and pill (tappable on screen)
+    const c = L.card;
+    s += part('rest') + `<rect class="number-card" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="28" fill="${LOOK.pink}" fill-opacity=".05" stroke="${LOOK.pink}" stroke-opacity=".35" stroke-width="2"/></g>`;
   }
+  s += part('hero');
+  s += heroText.replace('<text ', '<text filter="url(#heroGlow)" fill-opacity=".7" ');
+  s += heroText.replace('<text ', `<text class="hero-num" data-n="${hero}" `);
+  s += `</g>`;
 
-  // 5. footer: the challenge and the link
-  const host = o.link.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const ctaSize = story ? 46 : 38;
-  const pillW = Math.max(200, host.length * 13 + 48), ctaW = serifWidth(copy.posterCta, ctaSize);
-  const total = ctaW + 28 + pillW, x0 = (W - total) / 2;
-  s += `<text x="${(x0 + ctaW / 2).toFixed(0)}" y="${L.cta}" text-anchor="middle" font-family="Instrument Serif, serif" font-style="italic" font-size="${ctaSize}" fill="${LOOK.cream}">${esc(copy.posterCta)}</text>`;
-  const px = x0 + ctaW + 28;
-  s += `<rect x="${px.toFixed(0)}" y="${L.cta - 34}" width="${pillW.toFixed(0)}" height="48" rx="24" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
-  s += `<text x="${(px + pillW / 2).toFixed(0)}" y="${L.cta - 3}" text-anchor="middle" font-family="Space Mono, monospace" font-size="20" letter-spacing="2" fill="${LOOK.pink}">${esc(host)}</text>`;
+  // 6. caption, the in-app number card and its pill, 7. the highlight line, 8. the footer (image only)
+  s += part('rest');
+  const caption: readonly string[] = !exploring ? [copy.exploredTogether] : app ? copy.captionApp : [copy.captionImage];
+  caption.forEach((line, i) => { s += mono(W / 2, L.caption + i * L.captionGap, line, 20, 'fill-opacity=".9"'); });
+  if (app && exploring) {
+    const c = L.card;
+    // the "Where to first? →" pill inside the card
+    const pw = 260, ph = 54;
+    s += `<rect class="pill" x="${W / 2 - pw / 2}" y="${c.pill - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
+    s += `<text x="${W / 2}" y="${c.pill + 9}" text-anchor="middle" font-family="Inter, sans-serif" font-size="26" font-weight="600" fill="${LOOK.pink}">${esc(copy.whereFirst)}</text>`;
+  }
+  const line = app ? o.highlight?.you : o.highlight?.we;
+  if (exploring && line) {
+    let size = story ? 40 : 36;
+    while (size > 22 && serifWidth(line, size) > W - 160) size -= 2;
+    s += serif(W / 2, app && exploring ? L.appHighlight : L.highlight, esc(line), size);
+  }
+  if (!app) {
+    // one quiet line: the couple asking their friends, then the link in small pink monospace (no pill)
+    const host = o.link.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const ctaSize = story ? 34 : 30, ctaW = serifWidth(copy.posterCta, ctaSize), linkW = host.length * 18 * 0.62 + host.length * 2;
+    const x0 = (W - (ctaW + 24 + linkW)) / 2;
+    s += `<text x="${(x0 + ctaW / 2).toFixed(0)}" y="${L.footer}" text-anchor="middle" font-family="Instrument Serif, serif" font-style="italic" font-size="${ctaSize}" fill="${LOOK.cream}" fill-opacity=".8">${esc(copy.posterCta)}</text>`;
+    s += `<text x="${(x0 + ctaW + 24).toFixed(0)}" y="${L.footer - 2}" font-family="Space Mono, monospace" font-size="18" letter-spacing="2" fill="${LOOK.pink}">${esc(host)}</text>`;
+  }
   s += `</g>`;
   return s + `</svg>`;
 }
@@ -148,45 +192,53 @@ export function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: num
     return { x: W / 2 + (q.x - m.view.ox) * k, y: big.cy + (q.y - m.view.oy) * k };
   };
   const { x, y } = at(f);
-  const text = f.name.toUpperCase(), size = 20, tw = text.length * size * 0.74, th = size;
+  const text = f.name.toUpperCase(), size = 18, tw = text.length * size * 0.74, th = size;
   const u = Math.max(big.r / 160, 1), clear = u * 6; // marker radius, glow included
   const markers = m.dots.map(at);
-  const fits = (lx: number, ly: number) => {
-    const box = { x0: lx - 4, x1: lx + tw + 4, y0: ly - th, y1: ly + 6 };
+  const fits = (box: { x0: number; x1: number; y0: number; y1: number }) => {
     const inside = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]
       .every(([px, py]) => Math.hypot(px - W / 2, py - big.cy) < big.r - 6);
     const hitsMarker = markers.some(p => p.x + clear > box.x0 && p.x - clear < box.x1 && p.y + clear > box.y0 && p.y - clear < box.y1);
     return inside && !hitsMarker;
   };
-  const gap = clear + 6;
-  for (const [lx, ly] of [[x + gap, y + th * 0.35], [x - gap - tw, y + th * 0.35], [x - tw / 2, y - gap], [x - tw / 2, y + gap + th]] as [number, number][]) {
-    if (fits(lx, ly)) {
-      return `<text class="place-label" x="${lx.toFixed(0)}" y="${ly.toFixed(0)}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.14).toFixed(1)}" fill="${LOOK.cream}">${esc(text)}</text>`;
+  // v10: the label sits beside its star, joined by a short leader line (about 22 px); it may move out to 60 px
+  // to find a clear spot, and otherwise there's no label. Left and right first, then the four diagonals.
+  const dirs: [number, number][] = [[-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  for (const lead of [22, 32, 44, 60]) {
+    for (const [dx, dy] of dirs) {
+      const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+      const sx = x + ux * clear, sy = y + uy * clear;           // leader starts at the star's edge
+      const ex = sx + ux * lead, ey = sy + uy * lead;            // and ends at the label
+      const gap = 6;
+      const x0 = dx < 0 ? ex - gap - tw : ex + gap;
+      const base = ey + th * 0.35;
+      const box = { x0: x0 - 4, x1: x0 + tw + 4, y0: base - th, y1: base + 6 };
+      if (!fits(box)) continue;
+      return `<g class="place-label"><line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${LOOK.cream}" stroke-opacity=".6" stroke-width="1.5"/>` +
+        `<text x="${x0.toFixed(0)}" y="${base.toFixed(0)}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.14).toFixed(1)}" fill="${LOOK.cream}">${esc(text)}</text></g>`;
     }
   }
   return '';
 }
 
-/** "★ BEEN TOGETHER · ◉ ONE OF YOU · ○ NEITHER YET", drawn with the real markers. */
-function legend(cx: number, y: number, size: number): string {
-  const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', copy.legendOne], ['neither', copy.legendNeither]];
+/** "★ BEEN TOGETHER  ◉ ONE OF US (image) or ONE OF YOU (app)  ○ DREAMS", drawn with the real markers (v10). */
+function legend(cx: number, y: number, size: number, voice: 'image' | 'app'): string {
+  const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', voice === 'app' ? copy.legendOne : copy.legendOneUs], ['neither', copy.legendNeither]];
   const charW = size * 0.6 + size * 0.28, u = size / 7, markerW = u * 11, gapIn = size * 0.6, sep = size * 2.2;
   const widths = items.map(([, t]) => markerW + gapIn + t.length * charW);
   let x = cx - (widths.reduce((a, b) => a + b, 0) + sep * (items.length - 1)) / 2;
-  let out = `<g class="legend" opacity=".72">`;
+  let out = `<g class="legend" opacity=".5">`;
   items.forEach(([state, t], i) => {
     out += markerSvg(state, { x: x + markerW / 2, y: y - size * 0.35 }, u);
     out += `<text x="${(x + markerW + gapIn).toFixed(1)}" y="${y}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.28).toFixed(1)}" fill="${LOOK.cream}">${esc(t.toUpperCase())}</text>`;
     x += widths[i];
-    if (i < items.length - 1) out += `<text x="${(x + sep / 2).toFixed(1)}" y="${y}" text-anchor="middle" font-family="Space Mono, monospace" font-size="${size}" fill="${LOOK.cream}">·</text>`;
     x += sep;
   });
   return out + `</g>`;
 }
 
-/** Where the hero number sits on the poster, as fractions of its width and height: the tap target (v6). */
-export function heroBox(format: PosterFormat): { left: number; top: number; width: number; height: number } {
-  const { w, h } = FORMATS[format];
-  const y = format === 'story' ? 1580 : 1052, size = format === 'story' ? 200 : 170;
-  return { left: (w / 2 - 220) / w, top: (y - size * 0.8) / h, width: 440 / w, height: (size * 0.8 + 60) / h };
+/** The in-app number card, as fractions of the on-screen poster (story, cropped to SCREEN_VIEW): the tap target (v10). */
+export function cardBox(): { left: number; top: number; width: number; height: number } {
+  const c = LAYOUT.story.card, W = FORMATS.story.w;
+  return { left: c.x / W, top: (c.y - SCREEN_VIEW.y) / SCREEN_VIEW.h, width: c.w / W, height: c.h / SCREEN_VIEW.h };
 }

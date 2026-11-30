@@ -34,7 +34,7 @@ async function answerAll(page, cities, shots) {
       await chapter.click();
     }
     const city = cities[i];
-    if (!city) { await page.getByRole('button', { name: 'Skip, we’ll draw without it' }).click(); continue; }
+    if (!city) { await page.getByRole('button', { name: 'Skip this one' }).click(); continue; }
     await page.getByLabel('Search for a city').fill(city);
     try { await page.locator('.results button').first().waitFor({ timeout: 8000 }); }
     catch (e) { await shot(page, `fail-${i}.png`); throw new Error(`no results for ${city} at question ${i + 1}`); }
@@ -135,7 +135,7 @@ async function answerAll(page, cities, shots) {
     // Act 1: "Been there together?" alternates between the two answers
     const notYet = ravi.getByRole('button', { name: 'Not yet' });
     if (await notYet.isVisible().catch(() => false)) {
-      if (choice++ % 3 === 2) await ravi.getByRole('button', { name: 'We’ve been together' }).click();
+      if (choice++ % 3 === 2) await ravi.getByRole('button', { name: 'Been there together' }).click();
       else { await notYet.click(); if (!fs.existsSync(path.join(OUT, '08-discovery.png'))) { await ravi.waitForTimeout(500); await shot(ravi, '08-discovery.png'); } }
     }
     await ravi.waitForTimeout(900);
@@ -186,7 +186,10 @@ async function answerAll(page, cities, shots) {
   await ravi.locator('main.poster:not(.building)').waitFor({ timeout: 5000 });
   const mainButtons = await ravi.locator('.poster-actions button').allTextContents();
   console.log('poster screen buttons:', mainButtons.join(' | '), '+', await ravi.locator('.foot-links button').first().textContent());
-  if (mainButtons.join('|') !== 'Share|Where to first? →') throw new Error('expected exactly Share and Where to first?');
+  // v10: one Share button; "Where to first? →" is the pill on the number card, and the whole card is the button
+  if (mainButtons.join('|') !== 'Share') throw new Error('expected exactly one Share button');
+  if (!(await ravi.locator('.poster-preview svg .pill').count())) throw new Error('no "Where to first?" pill on the number card');
+  console.log('highlight line:', (await ravi.locator('.poster-preview svg text').allTextContents()).find(t => /dream of|Waiting for|Next stop/.test(t)));
   await shot(ravi, '11-poster-screen.png', true);
 
   // F15 via the share sheet: Story is selected; export both formats
@@ -230,7 +233,7 @@ async function answerAll(page, cities, shots) {
   // only previous and next on a tapped card; Spin stays at the bottom
   if (await ravi.getByRole('button', { name: 'Close' }).count()) throw new Error('a tapped card should only have previous and next');
   const t0 = Date.now();
-  await ravi.getByRole('button', { name: 'Spin to pick our next place' }).click();
+  await ravi.getByRole('button', { name: 'Spin to pick your next place' }).click();
   await ravi.getByText('Luck says:').waitFor({ timeout: 8000 });
   console.log(`spin landed after ${Date.now() - t0} ms on ${await ravi.locator('.eg-name').textContent()}`);
   await ravi.waitForTimeout(600);
@@ -249,10 +252,13 @@ async function answerAll(page, cities, shots) {
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   console.log(`globe frame rate with the CPU slowed 4x: ${slowFps} fps`);
   if (slowFps < 30) throw new Error('globe drops below 30 fps');
-  await ravi.getByRole('button', { name: 'Back to our world' }).click();
+  await ravi.getByRole('button', { name: 'Back to your world' }).click();
   await ravi.locator('.poster-preview svg').waitFor();
   if (await ravi.locator('main.poster.building').count()) throw new Error('coming back from the globe replayed the build');
   console.log('back on the poster, no replay');
+  const line = (await ravi.locator('.poster-preview svg text').allTextContents()).find(t => t.startsWith('Next stop:'));
+  if (!line) throw new Error('after a spin the highlight should read "Next stop: …"');
+  console.log('highlight after the spin:', line);
   // the number is still a shortcut to the globe; its header goes back too
   await ravi.locator('.hero-tap').click();
   await ravi.locator('canvas.globe').waitFor();
@@ -284,6 +290,10 @@ async function answerAll(page, cities, shots) {
   await ravi.goto(BASE);
   await ravi.locator('.poster-preview svg').waitFor({ timeout: 10000 });
   console.log('reload after finishing: back on the poster');
+  // v10: "Next stop" isn't saved; reopening shows the highlight again
+  const reopened = (await ravi.locator('.poster-preview svg text').allTextContents()).find(t => /dream of|Waiting for|Next stop|places waiting/.test(t));
+  if (reopened?.startsWith('Next stop')) throw new Error('"Next stop" should not survive reopening');
+  console.log('highlight after reopening:', reopened);
 
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');

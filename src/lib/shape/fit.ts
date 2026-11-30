@@ -142,3 +142,52 @@ export function edge(a: LatLon, b: LatLon, aAt: XY, bAt: XY, project: Projection
   }
   return out;
 }
+
+/** How hard the outline hugs its places (v10 section 7): lower hugs tighter, higher is smoother. */
+export const HUG_RATIO = 1.5;
+
+/** Do segments ab and cd cross (touching at a shared end doesn't count)? */
+function crosses(a: XY, b: XY, c: XY, d: XY): boolean {
+  const o = (p: XY, q: XY, r: XY) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  const same = (p: XY, q: XY) => Math.abs(p.x - q.x) < 1e-12 && Math.abs(p.y - q.y) < 1e-12;
+  if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) return false;
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/**
+ * Speclet v10: an outline that hugs its places. Start from the outer outline; then, taking the longest edge
+ * first, find the inside place whose farther distance to the edge's two ends is smallest. If the edge is at
+ * least `ratio` times that distance, dig the outline in to that place, as long as the two new edges cross no
+ * existing edge. Stop when no edge qualifies. Three places or fewer: the plain outline.
+ * Returns indices into `pts`, in order around the outline.
+ */
+export function hugOutline(pts: XY[], ratio = HUG_RATIO): number[] {
+  const ring = hull(pts);
+  if (pts.length <= 3 || ring.length < 3) return ring;
+  const inside = new Set(pts.map((_, i) => i).filter(i => !ring.includes(i)));
+  const len = (i: number, j: number) => Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+  for (;;) {
+    let dug = false;
+    // edges, longest first
+    const edges = ring.map((a, k) => ({ k, a, b: ring[(k + 1) % ring.length] })).sort((u, v) => len(v.a, v.b) - len(u.a, u.b));
+    for (const { k, a, b } of edges) {
+      let best = -1, bestD = Infinity;
+      for (const p of inside) {
+        const d = Math.max(len(p, a), len(p, b));
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      if (best < 0 || len(a, b) / bestD < ratio) continue;
+      const clear = ring.every((c, m) => {
+        const d = ring[(m + 1) % ring.length];
+        if (m === k) return true;
+        return !crosses(pts[a], pts[best], pts[c], pts[d]) && !crosses(pts[best], pts[b], pts[c], pts[d]);
+      });
+      if (!clear) continue;
+      ring.splice(k + 1, 0, best);
+      inside.delete(best);
+      dug = true;
+      break;
+    }
+    if (!dug) return ring;
+  }
+}

@@ -1,5 +1,5 @@
 import { chartAngle, distanceKm, slerp, toLatLon, vec, angle, type LatLon, type Projection, type XY } from './geo';
-import { edge, hull } from './fit';
+import { edge, hugOutline } from './fit';
 
 export type Place = LatLon & { id: number; name: string; cc: string; admin: string; pop?: number };
 export type Dot = Place & { members: Place[] };
@@ -90,8 +90,8 @@ export function boundingCentre(points: XY[]): XY {
 export const toPx = (f: Fit) => (p: XY): XY => ({ x: f.cx + (p.x - f.ox) * f.scale, y: f.cy + (p.y - f.oy) * f.scale });
 
 /**
- * Speclet v8: a world's shape is the outer outline (convex hull) of its places' nudged positions. Places inside
- * are not corners. Edges are great-circle arcs, bent to meet the nudged markers. One place: just the marker;
+ * A world's shape: an outline around its places' nudged positions that hugs them (v10, section 7), dug in
+ * between distant clusters. Places it doesn't reach are markers only. Edges are great-circle arcs, bent to meet the nudged markers. One place: just the marker;
  * two (or all in a row): a line.
  */
 export function buildOutline<T extends LatLon & { id: number; at: XY }>(points: T[], project: Projection): Shape {
@@ -111,9 +111,9 @@ export function buildOutline<T extends LatLon & { id: number; at: XY }>(points: 
   return { kind: 'loop', path, order: corners };
 }
 
-/** The hull's corners; when every place lies in a row, the two ends. */
+/** The outline's corners (v10: hugging its places); when every place lies in a row, the two ends. */
 function hullOf<T extends { at: XY }>(points: T[]): T[] {
-  const ids = hull(points.map(p => p.at));
+  const ids = hugOutline(points.map(p => p.at));
   if (ids.length >= 3) return ids.map(i => points[i]);
   // all in a row: the two places farthest apart
   let best: [T, T] = [points[0], points[1]], d = -1;

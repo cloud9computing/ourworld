@@ -10,11 +10,13 @@ import { Globe, type GlobeHandle } from '../components/Globe';
 const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
 /** The explore globe (speclet v6): only the places still to explore, a card for each, and Spin. */
-export function ExploreGlobe({ entries, together, round, names, showNames, land, centre, onBack, onList }: {
+export function ExploreGlobe({ entries, together, round, names, showNames, land, centre, onBack, onList, onSpun }: {
   entries: ExploreEntry[]; together: City[]; round: number; names: [string, string]; showNames: boolean;
   land: ArrayLike<number>; centre?: { lat: number; lon: number }; onBack: () => void;
   /** The same places as a list, with ticking off and syncing (v3 R4). */
   onList?: () => void;
+  /** v10: the place a spin landed on, for the poster's "Next stop" line (this session only). */
+  onSpun?: (place: string) => void;
 }) {
   const globe = useRef<GlobeHandle>(null);
   const [selected, setSelected] = useState<number | undefined>();
@@ -51,6 +53,7 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
     await globe.current?.spinTo(pick.place.id);
     globe.current?.burst(pick.place.id);
     vibrate();
+    onSpun?.(pick.place.name);
     setSpinning(false);
     open(pick.place.id, true);
   };

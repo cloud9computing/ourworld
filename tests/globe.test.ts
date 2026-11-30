@@ -70,7 +70,7 @@ describe('"Next stop" share image (v6 section 4)', () => {
 
 describe('poster build (v9)', () => {
   const w = buildWorld({ name: 'A', visited: [goa, chennai, lima], dreams: [] }, { name: 'B', visited: [goa, kyoto], dreams: [] });
-  const make = (build: boolean, count = 3) => posterSvg(w, { format: 'story', names: ['Ravi', 'Tara'], showNames: true, showPlace: true, build, explore: { count, next: count ? { name: 'Kyoto', origin: 'x' } : undefined }, land: [], link: 'https://x.example/s' });
+  const make = (build: boolean, count = 3) => posterSvg(w, { format: 'story', names: ['Ravi', 'Tara'], showNames: true, showPlace: true, build, explore: { count }, land: [], link: 'https://x.example/s' });
   it('has no "Tap to explore" hint any more', () => {
     expect(make(true)).not.toContain('TAP TO EXPLORE');
     expect(make(false)).not.toContain('TAP TO EXPLORE');
