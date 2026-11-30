@@ -186,7 +186,9 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
 
   return (
     <main className="screen reveal">
-      <div className="reveal-body">{body}</div>
+      {/* a fresh set of cards for every question: reusing them would turn the old cards back face down
+          with the next answers already on their faces, showing them for a moment before anyone taps */}
+      <div className="reveal-body" key={n}>{body}</div>
       <div className="reveal-nav">
         <button className="link" onClick={back}>Back</button>
         <button className="link strong" disabled={!ready} onClick={next}>{n === 0 ? 'Begin →' : n === steps.length - 1 ? 'See your world →' : 'Next →'}</button>
