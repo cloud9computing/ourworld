@@ -1,4 +1,5 @@
 import { chartAngle, distanceKm, slerp, toLatLon, vec, angle, type LatLon, type Projection, type XY } from './geo';
+import { edge, hull } from './fit';
 
 export type Place = LatLon & { id: number; name: string; cc: string; admin: string; pop?: number };
 export type Dot = Place & { members: Place[] };
@@ -87,3 +88,38 @@ export function boundingCentre(points: XY[]): XY {
 }
 
 export const toPx = (f: Fit) => (p: XY): XY => ({ x: f.cx + (p.x - f.ox) * f.scale, y: f.cy + (p.y - f.oy) * f.scale });
+
+/**
+ * Speclet v8: a world's shape is the outer outline (convex hull) of its places' nudged positions. Places inside
+ * are not corners. Edges are great-circle arcs, bent to meet the nudged markers. One place: just the marker;
+ * two (or all in a row): a line.
+ */
+export function buildOutline<T extends LatLon & { id: number; at: XY }>(points: T[], project: Projection): Shape {
+  if (points.length === 0) return { kind: 'empty' };
+  if (points.length === 1) return { kind: 'dot', at: points[0].at };
+  const corners = hullOf(points);
+  if (corners.length === 2) {
+    const [a, b] = corners;
+    return { kind: 'line', path: edge(a, b, a.at, b.at, project) };
+  }
+  const path: XY[] = [];
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % corners.length];
+    const e = edge(a, b, a.at, b.at, project);
+    path.push(...(i === 0 ? e : e.slice(1)));
+  });
+  return { kind: 'loop', path, order: corners };
+}
+
+/** The hull's corners; when every place lies in a row, the two ends. */
+function hullOf<T extends { at: XY }>(points: T[]): T[] {
+  const ids = hull(points.map(p => p.at));
+  if (ids.length >= 3) return ids.map(i => points[i]);
+  // all in a row: the two places farthest apart
+  let best: [T, T] = [points[0], points[1]], d = -1;
+  for (const a of points) for (const b of points) {
+    const dd = Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y);
+    if (dd > d) { d = dd; best = [a, b]; }
+  }
+  return best;
+}

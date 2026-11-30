@@ -21,10 +21,28 @@ const BAND_PIXEL = new Uint32Array([0, 1, 2, 3].map(bi => ((Math.round((0.06 + b
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+/**
+ * Where the globe opens (v8): facing the centre point (radians), zoomed in until the farthest ring sits near the
+ * edge. With no centre, the old view. Rings beyond a quarter of the globe can't all show at once: no zoom then.
+ */
+export function fitView(centre: { lat: number; lon: number } | undefined, pins: { lat: number; lon: number }[]) {
+  if (!centre) return { lat: 28 * D, lon: 0, zoom: 1 };
+  const c = [Math.cos(centre.lat * D) * Math.cos(centre.lon * D), Math.cos(centre.lat * D) * Math.sin(centre.lon * D), Math.sin(centre.lat * D)];
+  let far = 0;
+  for (const p of pins) {
+    const v = [Math.cos(p.lat * D) * Math.cos(p.lon * D), Math.cos(p.lat * D) * Math.sin(p.lon * D), Math.sin(p.lat * D)];
+    far = Math.max(far, Math.acos(Math.max(-1, Math.min(1, c[0] * v[0] + c[1] * v[1] + c[2] * v[2]))));
+  }
+  const zoom = far >= Math.PI / 2 || far < 1e-6 ? (far < 1e-6 ? 3.5 : 1) : Math.max(1, Math.min(3.5, 0.85 / Math.sin(far)));
+  return { lat: centre.lat * D, lon: centre.lon * D, zoom };
+}
+
 export const Globe = forwardRef<GlobeHandle, {
   land: ArrayLike<number>; pins: GlobePin[]; selected?: number;
   onPick: (id: number) => void; onTapEmpty: () => void; label: string;
-}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label }, ref) {
+  /** v8: open facing the poster's centre point, zoomed so every ring fits (no lens on the 3D globe). */
+  centre?: { lat: number; lon: number };
+}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
   const view = useRef({ lat: 89 * D, lon: 0, zoom: 1.15, vLon: 0, vLat: 0, idle: true, opacity: 1 });
@@ -154,15 +172,19 @@ export const Globe = forwardRef<GlobeHandle, {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    // the poster's flat chart tilts into the globe: start above the North Pole and ease down
-    const v = view.current, t0 = performance.now(), from = { lat: v.lat, zoom: v.zoom };
+    // the poster's flat chart tilts into the globe: start tipped back from the poster's centre point and ease
+    // down to face it, zoomed so every ring fits
+    const v = view.current, t0 = performance.now();
+    const goal = fitView(centre, props.current.pins);
+    v.lon = goal.lon; v.lat = Math.min(89 * D, goal.lat + 30 * D); v.zoom = goal.zoom * 1.15;
+    const from = { lat: v.lat, zoom: v.zoom };
     if (!reduceMotion()) {
       anim.current = now => {
         const t = Math.min(1, (now - t0) / 1000), e = easeInOut(t);
-        v.lat = from.lat + (28 * D - from.lat) * e; v.zoom = from.zoom + (1 - from.zoom) * e;
+        v.lat = from.lat + (goal.lat - from.lat) * e; v.zoom = from.zoom + (goal.zoom - from.zoom) * e;
         return t < 1;
       };
-    } else { v.lat = 28 * D; v.zoom = 1; }
+    } else { v.lat = goal.lat; v.zoom = goal.zoom; }
     return () => cancelAnimationFrame(raf);
   }, []);
 

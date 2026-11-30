@@ -1,0 +1,197 @@
+// Speclet v8: fitted view, lens, nudging and outer outlines.
+import { describe, expect, it } from 'vitest';
+import data from '../data/cities.json';
+import { buildIndex } from '../src/lib/places/index';
+import { buildWorld, type PlaceState, type WorldModel } from '../src/lib/shape/world';
+import { BIG_R_PX, LENS_STEPS, chooseLens, hull, lensProjection, nudge, MIN_SEP } from '../src/lib/shape/fit';
+import { distanceKm, type XY } from '../src/lib/shape/geo';
+import { fitView } from '../src/components/Globe';
+
+const index = buildIndex(data as never);
+const c = (n: string) => { const x = index.search(n, 1)[0]; if (!x) throw new Error(`no city ${n}`); return x; };
+type List = [string, PlaceState][];
+
+function world(a: List, b: List): WorldModel {
+  const states = new Map<number, { members: ReturnType<typeof c>[]; state: PlaceState }>();
+  const person = (list: List, name: string) => {
+    const visited: ReturnType<typeof c>[] = [], dreams: ReturnType<typeof c>[] = [];
+    for (const [n, st] of list) {
+      const p = c(n); (st === 'neither' ? dreams : visited).push(p);
+      if (!states.has(p.id)) states.set(p.id, { members: [p], state: st });
+    }
+    return { name, visited, dreams };
+  };
+  return buildWorld(person(a, 'A'), person(b, 'B'), { states: [...states.values()] });
+}
+
+const INDIA = {
+  a: [['Goa', 'together'], ['Mumbai', 'together'], ['Bengaluru', 'together'], ['Pune', 'together'], ['Delhi', 'one'], ['Jaipur', 'one'], ['Udaipur', 'one'], ['Kochi', 'one'], ['London', 'one'], ['Reykjavik', 'neither'], ['Paris', 'neither']] as List,
+  b: [['Goa', 'together'], ['Mumbai', 'together'], ['Bengaluru', 'together'], ['Hyderabad', 'together'], ['Chennai', 'one'], ['Mysuru', 'one'], ['Kolkata', 'one'], ['Varanasi', 'one'], ['Dubai', 'one'], ['Bali', 'neither'], ['Kyoto', 'neither']] as List,
+};
+const SPREAD = {
+  a: [['New York', 'together'], ['London', 'one'], ['Rio de Janeiro', 'one'], ['Mexico City', 'neither']] as List,
+  b: [['New York', 'together'], ['Tokyo', 'one'], ['Nairobi', 'one'], ['Sydney', 'neither'], ['Delhi', 'one']] as List,
+};
+const ONE_COUNTRY = {
+  a: [['Rome', 'together'], ['Florence', 'together'], ['Milan', 'one'], ['Venice', 'neither']] as List,
+  b: [['Rome', 'together'], ['Naples', 'one'], ['Palermo', 'one'], ['Turin', 'neither']] as List,
+};
+const ONE_PLACE = { a: [['Lisbon', 'together']] as List, b: [['Lisbon', 'together'], ['Madrid', 'one'], ['Paris', 'one'], ['Rome', 'neither']] as List };
+const FAR_DREAM = { a: [['Pune', 'together'], ['Mumbai', 'one'], ['Goa', 'one']] as List, b: [['Pune', 'together'], ['Bengaluru', 'one'], ['Lima', 'neither']] as List };
+
+const px = (p: XY) => ({ x: p.x * BIG_R_PX, y: p.y * BIG_R_PX });
+const closest = (w: WorldModel) => {
+  const pts = w.dots.map(d => px(d.at!));
+  let min = Infinity;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) min = Math.min(min, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+  return min;
+};
+const maxNudge = (w: WorldModel) => Math.max(...w.dots.map(d => { const t = w.project(d); return Math.hypot(t.x - d.at!.x, t.y - d.at!.y) * BIG_R_PX; }));
+const corners = (w: WorldModel, which: 'shapeA' | 'shapeB' | 'ours'): XY[] => {
+  const s = w[which];
+  if (s.kind === 'loop') return s.order.map(o => (o as unknown as { at: XY }).at);
+  if (s.kind === 'line') return [s.path[0], s.path[s.path.length - 1]];
+  if (s.kind === 'dot') return [s.at];
+  return [];
+};
+/** Inside (or on) a convex polygon given in order. */
+const inside = (poly: XY[], p: XY) => {
+  if (poly.length < 3) return true;
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const cr = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (Math.abs(cr) < 1e-9) continue;
+    if (sign === 0) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) return false;
+  }
+  return true;
+};
+const isConvex = (poly: XY[]) => poly.length < 3 || poly.every(p => inside(poly, p)) && hull(poly).length === poly.length;
+
+describe('centre (v8 section 1)', () => {
+  it('is the visited place with the smallest total distance to the others', () => {
+    const w = world(INDIA.a, INDIA.b);
+    const visited = w.dots.filter(d => d.state !== 'neither');
+    const total = (p: (typeof visited)[number]) => visited.reduce((s, q) => s + distanceKm(p, q), 0);
+    const best = visited.reduce((x, y) => (total(y) < total(x) ? y : x));
+    expect(w.lens.centre.lat).toBe(best.lat);
+    expect(w.lens.centre.lon).toBe(best.lon);
+  });
+  it('never moves for a dream', () => {
+    const before = world(FAR_DREAM.a, FAR_DREAM.b.filter(([n]) => n !== 'Lima')).lens.centre;
+    const after = world(FAR_DREAM.a, FAR_DREAM.b).lens.centre;
+    expect([after.lat, after.lon]).toEqual([before.lat, before.lon]);
+  });
+  it('sits at the middle of the globe, north up', () => {
+    const w = world(SPREAD.a, SPREAD.b);
+    expect(w.project(w.lens.centre)).toEqual({ x: 0, y: 0 });
+    const north = w.project({ lat: w.lens.centre.lat + 1, lon: w.lens.centre.lon });
+    expect(Math.abs(north.x)).toBeLessThan(1e-9);
+    expect(north.y).toBeLessThan(0);
+  });
+});
+
+describe('zoom and lens (v8 section 2)', () => {
+  it('picks the first lens step that keeps markers 26 px apart, capped at 3', () => {
+    for (const cp of [INDIA, SPREAD, ONE_COUNTRY, ONE_PLACE, FAR_DREAM]) {
+      const w = world(cp.a, cp.b);
+      expect(LENS_STEPS).toContain(w.lens.k);
+      expect(w.lens.k).toBeLessThanOrEqual(3);
+      // every gentler step was too crowded
+      for (const k of LENS_STEPS.filter(k => k < w.lens.k)) {
+        const pr = lensProjection({ ...w.lens, k }), pts = w.dots.map(pr);
+        const ok = pts.every((p, i) => pts.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) >= MIN_SEP));
+        expect(ok).toBe(false);
+      }
+    }
+  });
+  it('gives a well-spread couple no lens', () => expect(world(SPREAD.a, SPREAD.b).lens.k).toBe(0));
+  it('needs the lens for the India-heavy couple', () => expect(world(INDIA.a, INDIA.b).lens.k).toBeGreaterThan(0));
+  it('keeps every place inside the frame, far-off dreams included', () => {
+    for (const cp of [INDIA, SPREAD, ONE_COUNTRY, ONE_PLACE, FAR_DREAM]) {
+      const w = world(cp.a, cp.b);
+      for (const d of w.dots) expect(Math.hypot(w.project(d).x, w.project(d).y)).toBeLessThanOrEqual(0.9 + 1e-9);
+      for (const d of w.dots) expect(Math.hypot(d.at!.x, d.at!.y)).toBeLessThan(0.97);
+    }
+    const w = world(FAR_DREAM.a, FAR_DREAM.b);
+    expect(w.dots.find(d => d.name === 'Lima')).toBeDefined();
+  });
+  it('magnifies the middle and squeezes the edge, keeping order', () => {
+    const w = world(INDIA.a, INDIA.b);
+    const plain = lensProjection({ ...w.lens, k: 0 });
+    const gap = (pr: (p: { lat: number; lon: number }) => XY, a: string, b: string) => { const p = pr(c(a)), q = pr(c(b)); return Math.hypot(p.x - q.x, p.y - q.y); };
+    // the lens spreads places near the middle and draws places near the edge together
+    const middle = gap(w.project, 'Goa', 'Pune') / gap(plain, 'Goa', 'Pune');
+    const edge = gap(w.project, 'Reykjavik', 'London') / gap(plain, 'Reykjavik', 'London');
+    expect(middle).toBeGreaterThan(1.5);
+    expect(edge).toBeLessThan(middle / 2);
+  });
+  it('gives a single place a sensible view', () => {
+    const l = chooseLens(c('Lisbon'), [c('Lisbon')]);
+    expect(l.k).toBe(0);
+    expect(l.rhoMax).toBeGreaterThan(0);
+  });
+});
+
+describe('nudging (v8 section 3)', () => {
+  it('keeps the India-heavy couple readable: markers 20 px apart, none moved more than 18 px', () => {
+    const w = world(INDIA.a, INDIA.b);
+    expect(closest(w)).toBeGreaterThanOrEqual(20);
+    expect(maxNudge(w)).toBeLessThanOrEqual(18.2 + 1e-6);
+  });
+  it('never moves a marker more than 70% of the spacing, even when crowded', () => {
+    const pts = Array.from({ length: 12 }, (_, i) => ({ x: (i % 3) * 0.001, y: Math.floor(i / 3) * 0.001 }));
+    const out = nudge(pts);
+    out.forEach((p, i) => expect(Math.hypot(p.x - pts[i].x, p.y - pts[i].y)).toBeLessThanOrEqual(0.7 * MIN_SEP + 1e-9));
+  });
+  it('leaves markers that are already apart where they are', () => {
+    const pts = [{ x: 0, y: 0 }, { x: 0.5, y: 0 }];
+    expect(nudge(pts)).toEqual(pts);
+  });
+  it('draws the shape through the nudged markers', () => {
+    const w = world(INDIA.a, INDIA.b);
+    if (w.ours.kind !== 'loop') throw new Error('expected an outline');
+    const at = (w.ours.order[0] as unknown as { at: XY }).at;
+    expect(Math.hypot(w.ours.path[0].x - at.x, w.ours.path[0].y - at.y)).toBeLessThan(1e-9);
+  });
+});
+
+describe('outer outlines (v8 section 4)', () => {
+  for (const [name, cp] of Object.entries({ INDIA, SPREAD, ONE_COUNTRY, ONE_PLACE, FAR_DREAM })) {
+    it(`${name}: each shape is convex and the large one contains both small ones`, () => {
+      const w = world(cp.a, cp.b);
+      const ours = corners(w, 'ours');
+      expect(isConvex(ours)).toBe(true);
+      for (const which of ['shapeA', 'shapeB'] as const) {
+        const small = corners(w, which);
+        if (small.length >= 3) expect(isConvex(small)).toBe(true);
+        for (const p of small) expect(inside(ours, p)).toBe(true);
+      }
+      // every place is inside its world's outline
+      for (const d of w.dots) expect(inside(ours, d.at!)).toBe(true);
+    });
+  }
+  it('draws only the marker for a world of one place, and a line for two', () => {
+    const w = world(ONE_PLACE.a, ONE_PLACE.b);
+    expect(w.shapeA.kind).toBe('dot');
+    const two = world([['Lisbon', 'together']], [['Lisbon', 'together'], ['Madrid', 'one']]);
+    expect(two.ours.kind).toBe('line');
+  });
+  it('makes inner places markers only, not corners', () => {
+    const w = world(INDIA.a, INDIA.b);
+    if (w.ours.kind !== 'loop') throw new Error('expected an outline');
+    expect(w.ours.order.length).toBeLessThan(w.dots.length);
+    expect(w.ours.order.map(o => (o as unknown as { name: string }).name)).not.toContain('Pune');
+  });
+});
+
+describe('explore globe (v8 section 5)', () => {
+  it('opens facing the centre, zoomed so the rings fit', () => {
+    const v = fitView({ lat: 18.5, lon: 73.9 }, [c('Delhi'), c('Chennai'), c('Kolkata')]);
+    expect(v.lat).toBeCloseTo(18.5 * Math.PI / 180);
+    expect(v.lon).toBeCloseTo(73.9 * Math.PI / 180);
+    expect(v.zoom).toBeGreaterThan(2);
+    // a ring on the far side: no zoom
+    expect(fitView({ lat: 18.5, lon: 73.9 }, [c('Lima')]).zoom).toBe(1);
+  });
+});

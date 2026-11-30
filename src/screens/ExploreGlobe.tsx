@@ -10,9 +10,9 @@ import { Globe, type GlobeHandle } from '../components/Globe';
 const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
 /** The explore globe (speclet v6): only the places still to explore, a card for each, and Spin. */
-export function ExploreGlobe({ entries, together, round, names, showNames, land, onBack }: {
+export function ExploreGlobe({ entries, together, round, names, showNames, land, centre, onBack }: {
   entries: ExploreEntry[]; together: City[]; round: number; names: [string, string]; showNames: boolean;
-  land: ArrayLike<number>; onBack: () => void;
+  land: ArrayLike<number>; centre?: { lat: number; lon: number }; onBack: () => void;
 }) {
   const globe = useRef<GlobeHandle>(null);
   const [selected, setSelected] = useState<number | undefined>();
@@ -77,7 +77,7 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
         <div className="eg-count"><span className="eg-number">{entries.length}</span><span className="meta">{copy.toExplore}</span></div>
         <span />
       </header>
-      <Globe ref={globe} land={land} pins={pins} selected={selected} onPick={id => open(id)} onTapEmpty={close}
+      <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} onPick={id => open(id)} onTapEmpty={close}
         label={`A globe with ${entries.length} places still to explore`} />
       {entry && (
         <section className={`eg-card ${luck ? 'luck' : ''}`} aria-live="polite"
