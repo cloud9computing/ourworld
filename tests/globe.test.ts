@@ -68,12 +68,23 @@ describe('"Next stop" share image (v6 section 4)', () => {
   });
 });
 
-describe('poster entry (v6 section 1)', () => {
-  const w = buildWorld({ name: 'A', visited: [goa, chennai, lima], dreams: [] }, { name: 'B', visited: [goa], dreams: [] });
-  const make = (hint: boolean, count: number) => posterSvg(w, { format: 'story', names: ['Ravi', 'Tara'], showNames: true, showPlace: true, hint, explore: { count, next: count ? { name: 'Kyoto', origin: 'x' } : undefined }, land: [], link: 'https://x.example/s' });
-  it('shows "Tap to explore" on screen, never in the exported image', () => {
-    expect(make(true, 3)).toContain('TAP TO EXPLORE');
-    expect(make(false, 3)).not.toContain('TAP TO EXPLORE');
+describe('poster build (v9)', () => {
+  const w = buildWorld({ name: 'A', visited: [goa, chennai, lima], dreams: [] }, { name: 'B', visited: [goa, kyoto], dreams: [] });
+  const make = (build: boolean, count = 3) => posterSvg(w, { format: 'story', names: ['Ravi', 'Tara'], showNames: true, showPlace: true, build, explore: { count, next: count ? { name: 'Kyoto', origin: 'x' } : undefined }, land: [], link: 'https://x.example/s' });
+  it('has no "Tap to explore" hint any more', () => {
+    expect(make(true)).not.toContain('TAP TO EXPLORE');
+    expect(make(false)).not.toContain('TAP TO EXPLORE');
   });
-  it('has no hint when there is nothing to explore', () => expect(make(true, 0)).not.toContain('TAP TO EXPLORE'));
+  it('tags each part for the build on screen, in order', () => {
+    const s = make(true);
+    const order = ['pb-small', 'pb-big', 'pb-rest', 'pb-names', 'pb-hero'].map(c => s.indexOf(`class="pb ${c}"`));
+    expect(order.every(i => i > 0)).toBe(true);
+    expect(s).toContain('class="pb-ghost"');
+    expect(s).toContain('class="draw-in"');
+    expect(s).toMatch(/class="hero-num" data-n="3"/);
+  });
+  it('never puts the build in the exported image', () => {
+    const s = make(false);
+    expect(s).not.toMatch(/class="pb |pb-ghost|draw-in|mk-in/);
+  });
 });

@@ -121,7 +121,9 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
       // a place beyond the frame (far south) sits on the frame edge, in its direction
       const dx = q.x - cx, dy = q.y - cy, dist = Math.hypot(dx, dy), max = r - u * 5;
       if (dist > max) q = { x: cx + (dx / dist) * max, y: cy + (dy / dist) * max };
-      s += markerSvg(dot.state, q, u, { pulse: together, many, glowFilter: together ? `${id}g` : undefined });
+      const mk = markerSvg(dot.state, q, u, { pulse: together, many, glowFilter: together ? `${id}g` : undefined });
+      // v9 build: each marker appears as the outline drawing past it reaches it (--d: 0..1 along the line)
+      s += o.drawIn && together ? `<g class="mk-in" style="--d:${alongOutline(shape, dot.at ?? m.project(dot)).toFixed(2)}">${mk}</g>` : mk;
     } else if (together && dot.who === 'both') {
       s += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(w * 6)}" fill="${LOOK.pink}" fill-opacity=".35" filter="url(#${id}g)"/>`;
       s += star(q, w * 4.2);
@@ -156,6 +158,14 @@ export function markerSvg(state: 'together' | 'one' | 'neither', q: XY, u: numbe
   // one of you: a solid white dot, like the dot of a place someone has been
   if (state === 'one') s += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 1.55)}" fill="#fff"/>`;
   return s;
+}
+
+/** How far along the outline (0 at its start, 1 at its end) the point nearest to `p` is. */
+function alongOutline(shape: Shape, p: XY): number {
+  if (shape.kind !== 'loop' && shape.kind !== 'line') return 0;
+  let best = 0, bd = Infinity;
+  shape.path.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = i; } });
+  return best / Math.max(1, shape.path.length - 1);
 }
 
 function star(c: XY, size: number, cls = ''): string {

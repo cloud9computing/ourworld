@@ -17,8 +17,11 @@ export type PosterOptions = {
   showNames: boolean;
   /** The one place name on the poster, on the featured star, and the place in the "Next" line. Off hides both. */
   showPlace: boolean;
-  /** On screen only (never in the exported image): the faint "Tap to explore" hint under the caption (v6). */
-  hint?: boolean;
+  /**
+   * On screen only (never in the exported image): the poster builds itself (speclet v9). Each part is tagged so
+   * CSS can bring it in on the timeline; the silver shapes slide into the large globe and the pink outline draws.
+   */
+  build?: boolean;
   /** Places still to explore (the ◉ and ○ places), and the first of them with where it came from. */
   explore: { count: number; next?: { name: string; origin: string } };
   land: ArrayLike<number>;
@@ -59,8 +62,10 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
 
   // 1. mine + yours: two small silver globes, at the same scale and centre as the large one. Each joins every
   // place in that person's world, dreams included, and shows each place's marker (v7).
+  const part = (name: string) => (o.build ? `<g class="pb pb-${name}">` : '<g>');
   if (story) {
     const small = { r: 172, cy: 250, ax: 285, bx: 795 };
+    s += part('small');
     s += chartSvg(m, { cx: small.ax, cy: small.cy, r: small.r, land: o.land, mode: 'a', view: m.view, dreams: false, id: 'pa' });
     s += chartSvg(m, { cx: small.bx, cy: small.cy, r: small.r, land: o.land, mode: 'b', view: m.view, dreams: false, id: 'pb' });
     s += `<text x="${W / 2}" y="${small.cy + 22}" text-anchor="middle" font-family="Inter, sans-serif" font-size="64" font-weight="300" fill="${LOOK.cream}">+</text>`;
@@ -70,26 +75,34 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
       while (size > 28 && serifWidth(label, size) > 420) size -= 2;
       s += serif(x, 478, esc(label), size);
     }
+    s += `</g>`;
   }
 
   // 2. the large pink globe: every place in either world, one shape, ★ ◉ ○ markers, at most one label
-  s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po' });
+  s += part('big');
+  s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po', drawIn: o.build });
+  s += `</g>`;
+  // building: ghosts of the two silver shapes slide down from the small globes into the large one
+  if (o.build && story) s += ghost(m, 'shapeA', 285, 250, 172, W / 2, L.big.cy, L.big.r) + ghost(m, 'shapeB', 795, 250, 172, W / 2, L.big.cy, L.big.r);
+  s += part('rest');
   if (o.showPlace && m.featured) s += placeLabel(m, L.big, W);
 
   // the legend, between the globe and the names, with the real markers
   s += legend(W / 2, L.legend, story ? 17 : 15);
+  s += `</g>`;
 
   // 3. hero: the two names, then how much is still waiting in each other's worlds
   const title = o.showNames ? `${esc(na)} <tspan fill="${LOOK.pink}">&amp;</tspan> ${esc(nb)}` : esc(copy.ourWorld);
   const titleText = o.showNames ? `${na} & ${nb}` : copy.ourWorld;
   let titleSize = story ? 66 : 58;
   while (titleSize > 34 && serifWidth(titleText, titleSize) > W - 160) titleSize -= 2;
-  s += serif(W / 2, L.hero, title, titleSize);
+  s += part('names') + serif(W / 2, L.hero, title, titleSize) + `</g>`;
   const bigSize = story ? 200 : 170;
   // nothing left to explore: the number is the places they've been together
-  s += serif(W / 2, L.share, String(exploring ? o.explore.count : m.counts.places), bigSize, LOOK.pink);
+  const hero = String(exploring ? o.explore.count : m.counts.places);
+  s += part('hero') + serif(W / 2, L.share, hero, bigSize, LOOK.pink).replace('<text ', `<text class="hero-num" data-n="${hero}" `) + `</g>`;
+  s += part('rest');
   s += mono(W / 2, L.of, exploring ? copy.toExplore : copy.exploredTogether, story ? 21 : 19, 'fill-opacity=".85"');
-  if (o.hint && exploring) s += mono(W / 2, L.of + (story ? 30 : 27), copy.tapToExplore, story ? 15 : 14, 'class="tap-hint" fill-opacity=".5"');
   const stats = copy.placesBetween(m.counts.places, m.counts.countries);
   s += `<text x="${W / 2}" y="${L.support}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${story ? 26 : 23}" fill="${LOOK.cream}" fill-opacity=".85">${esc(stats)}</text>`;
 
@@ -110,7 +123,17 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const px = x0 + ctaW + 28;
   s += `<rect x="${px.toFixed(0)}" y="${L.cta - 34}" width="${pillW.toFixed(0)}" height="48" rx="24" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
   s += `<text x="${(px + pillW / 2).toFixed(0)}" y="${L.cta - 3}" text-anchor="middle" font-family="Space Mono, monospace" font-size="20" letter-spacing="2" fill="${LOOK.pink}">${esc(host)}</text>`;
+  s += `</g>`;
   return s + `</svg>`;
+}
+
+/** A silver shape, drawn at the large globe's size, that starts over its small globe (CSS moves it, v9). */
+function ghost(m: WorldModel, which: 'shapeA' | 'shapeB', sx: number, sy: number, sr: number, bx: number, by: number, br: number): string {
+  const shape = m[which];
+  if (shape.kind !== 'loop' && shape.kind !== 'line') return '';
+  const d = 'M' + shape.path.map(p => `${(bx + p.x * br).toFixed(1)} ${(by + p.y * br).toFixed(1)}`).join(' L') + (shape.kind === 'loop' ? ' Z' : '');
+  const style = `--dx:${(sx - bx).toFixed(0)}px;--dy:${(sy - by).toFixed(0)}px;--s:${(sr / br).toFixed(3)};transform-origin:${bx}px ${by}px`;
+  return `<path class="pb-ghost" style="${style}" d="${d}" fill="none" stroke="${LOOK.silver}" stroke-width="2.5" stroke-linejoin="round"/>`;
 }
 
 /**

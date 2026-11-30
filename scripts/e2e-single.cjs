@@ -13,7 +13,8 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 1) });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 1),
+    reducedMotion: process.env.REDUCED ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
   page.on('dialog', d => d.accept());
@@ -63,15 +64,26 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     await page.getByRole('button', { name: 'See your world →' }).click();
     break;
   }
-  await page.getByRole('button', { name: 'See your poster' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('.final-cta')?.hasAttribute('disabled'), null, { timeout: 15000 });
-  await page.getByRole('button', { name: 'See your poster' }).click();
+  if (process.env.REDUCED) {
+    // v9 reduced motion: "This is our world" for about a second, then the finished poster
+    await page.locator('main.poster.building.short').waitFor({ timeout: 5000 });
+    const t0 = Date.now();
+    await page.locator('main.poster:not(.building)').waitFor({ timeout: 3000 });
+    console.log(`reduced motion: short version, finished after ${Date.now() - t0} ms`);
+  } else {
+    // v9: a tap during the build skips straight to the finished poster
+    await page.locator('main.poster.building').waitFor({ timeout: 5000 });
+    await page.waitForTimeout(1200);
+    await page.mouse.click(195, 400);
+    await page.locator('main.poster:not(.building)').waitFor({ timeout: 1500 });
+    console.log('tap skipped the build');
+  }
   await page.locator('.poster-preview svg').waitFor();
   await page.screenshot({ path: path.join(OUT, 'single-03-poster.png'), fullPage: true });
   const played = await page.evaluate(() => localStorage.getItem('ourworld.played'));
   if (played) throw new Error('a single-player game counted as a played game');
-  if (await page.locator('.hero-tap').count()) {
-    await page.locator('.hero-tap').click();
+  if (await page.getByRole('button', { name: 'Where to first? →' }).count()) {
+    await page.getByRole('button', { name: 'Where to first? →' }).click();
     await page.locator('canvas.globe').waitFor();
     console.log('globe rings:', await page.locator('.globe-pin').count());
   }
