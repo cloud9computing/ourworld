@@ -28,6 +28,8 @@ export type Game = {
   been?: Record<string, boolean>;
   /** Places to explore ticked off as "We went". */
   went?: number[];
+  /** Single-player mode (#single): a bot plays the partner. */
+  bot?: boolean;
   createdAt: number;
 };
 

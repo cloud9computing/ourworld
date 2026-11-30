@@ -23,6 +23,7 @@ import { Scanner } from './components/Scanner';
 import { Reveal } from './screens/Reveal';
 import { Final } from './screens/Final';
 import { Poster } from './screens/Poster';
+import { BOT_HASHES, BOT_NAME, botAnswers } from './lib/bot';
 
 type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
@@ -56,6 +57,8 @@ export function App() {
   const [notice, setNotice] = useState('');
   const [fromReview, setFromReview] = useState(false);
   const [newest, setNewest] = useState<number | undefined>();
+  // #single (or #bot): one person plays, and a bot answers as the partner
+  const [solo, setSolo] = useState(false);
 
   useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the city list. Check your connection and reload.')); }, []);
   useEffect(() => { loadLand().then(setLand).catch(() => { /* the map is decoration until the reveal */ }); }, []);
@@ -91,6 +94,13 @@ export function App() {
   // Links opened from the phone's own camera app: an invite (#j=) or a partner's answers (#a=).
   useEffect(() => {
     const h = location.hash;
+    if (BOT_HASHES.includes(h.toLowerCase())) {
+      history.replaceState(null, '', location.pathname);
+      const cur = loadGame();
+      if (cur && !cur.revealDone && !confirm('Start a single-player game? The game on this phone will be cleared.')) { if (cur) setView(resume(cur)); return; }
+      setSolo(true); setView({ kind: 'setup' });
+      return;
+    }
     if (!h.startsWith('#j=') && !h.startsWith('#a=') && !h.startsWith('#r=')) return;
     const text = location.href;
     history.replaceState(null, '', location.pathname);
@@ -120,9 +130,11 @@ export function App() {
   if (!g || view.kind === 'home' || view.kind === 'setup' || view.kind === 'join' || view.kind === 'scanInvite') {
     let page: JSX.Element;
     if (view.kind === 'setup') {
-      page = <Setup onBack={() => setView({ kind: 'home' })} onDone={(myName: string, partnerName: string, tier: Tier) => {
+      page = <Setup solo={solo} botName={BOT_NAME} onBack={() => { setSolo(false); setView({ kind: 'home' }); }} onDone={(myName: string, partnerName: string, tier: Tier) => {
         const gameId = randomHex(8);
         const next: Game = { v: 3, gameId, role: 0, myName, partnerName, tier, round: gamesPlayed() + 1, questions: selectQuestions(gameId, tier), answers: {}, together: [], lived: [], createdAt: Date.now() };
+        // single player: no invite to send, straight to the questions
+        if (solo) { setSolo(false); update({ ...next, bot: true, started: true }); setView({ kind: 'q', i: 0 }); return; }
         update(next); setView({ kind: 'invite' });
       }} />;
     } else if (view.kind === 'join') {
@@ -206,12 +218,20 @@ export function App() {
     case 'review':
       page = <Review g={g} index={index} onEdit={i => { setFromReview(true); setView({ kind: 'q', i }); }}
         onEditList={which => { setFromReview(true); setView({ kind: 'list', which }); }}
-        onSeal={() => { update({ ...g, sealedAt: Date.now() }); setView({ kind: 'sealed' }); }} />;
+        onSeal={() => {
+          const sealed = { ...g, sealedAt: Date.now() };
+          // single player: the bot "scans" straight away, through the same answer code a real partner's phone sends
+          if (g.bot && index) {
+            const r = readLink(answersLink(location.origin, botAnswers(index, sealed)));
+            if (r.kind === 'answers') { update(withPartner(sealed, r.answers)); setView({ kind: 'sealed' }); return; }
+          }
+          update(sealed); setView({ kind: 'sealed' });
+        }} />;
       break;
     case 'sealed':
       if (!g.sealedAt) { page = null; break; }
       page = <Sealed me={g.myName} partner={g.partnerName} link={answersLink(location.origin, myAnswers(g))} model={myModel} land={land}
-        hasPartner={!!g.partner} onScan={() => setView({ kind: 'scanAnswers' })} onReveal={() => setView({ kind: 'reveal' })} />;
+        hasPartner={!!g.partner} bot={!!g.bot} onScan={() => setView({ kind: 'scanAnswers' })} onReveal={() => setView({ kind: 'reveal' })} />;
       break;
     case 'scanAnswers':
       page = <Scanner title={`Scan ${g.partnerName}’s code`} hint={`Point your camera at the code on ${g.partnerName}’s sealed screen.`}
@@ -226,7 +246,7 @@ export function App() {
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => update({ ...g, been: { ...g.been, [key]: together } })}
-        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
+        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
       else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}
         toExplore={explore.filter(e => !e.went).length} states={states} onPoster={() => setView({ kind: 'poster' })} />;
       else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}

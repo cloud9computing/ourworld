@@ -4,8 +4,8 @@ import { copy } from '../data/copy';
 import type { WorldModel } from '../lib/shape/world';
 import { Chart } from '../components/Chart';
 
-export function Sealed({ me, partner, link, model, land, hasPartner, onScan, onReveal }: {
-  me: string; partner: string; link: string; model: WorldModel; land: ArrayLike<number> | null; hasPartner: boolean;
+export function Sealed({ me, partner, link, model, land, hasPartner, bot = false, onScan, onReveal }: {
+  me: string; partner: string; link: string; model: WorldModel; land: ArrayLike<number> | null; hasPartner: boolean; bot?: boolean;
   onScan: () => void; onReveal: () => void;
 }) {
   const [qr, setQr] = useState('');
@@ -24,10 +24,10 @@ export function Sealed({ me, partner, link, model, land, hasPartner, onScan, onR
       <h2 className="question center">{copy.yourWorld(me)}</h2>
       {!hasPartner && <div className="sealed-map">{land && <Chart model={model} land={land} mode="a" label={copy.yourWorld(me)} />}</div>}
       <p className="meta center">{copy.sealedCounts(model.counts.a, model.dreams.length)}</p>
-      <div className="qr light small" data-link={link} role="img" aria-label="Your answers as a QR code" dangerouslySetInnerHTML={{ __html: qr }} />
+      {!bot && <div className="qr light small" data-link={link} role="img" aria-label="Your answers as a QR code" dangerouslySetInnerHTML={{ __html: qr }} />}
       {hasPartner ? (
         <>
-          <p className="hint center">{copy.gotAnswers(partner)} {copy.showYours(partner)}</p>
+          <p className="hint center">{copy.gotAnswers(partner)}{bot ? '' : ` ${copy.showYours(partner)}`}</p>
           <button className="primary" onClick={onReveal}>Start the reveal</button>
         </>
       ) : (
