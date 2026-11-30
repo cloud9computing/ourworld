@@ -22,14 +22,13 @@ import { Review } from './screens/Review';
 import { Sealed } from './screens/Sealed';
 import { Scanner } from './components/Scanner';
 import { Reveal } from './screens/Reveal';
-import { Final } from './screens/Final';
 import { Poster } from './screens/Poster';
 import { BOT_HASHES, BOT_NAME, botAnswers } from './lib/bot';
 
 type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
   | { kind: 'q'; i: number } | { kind: 'chapter'; act: Act; i: number } | { kind: 'list'; which: 'together' | 'lived' }
-  | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' } | { kind: 'final' } | { kind: 'poster' }
+  | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' } | { kind: 'poster'; build?: boolean }
   | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'globe'; showNames: boolean };
 
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
@@ -241,7 +240,6 @@ export function App() {
         onClose={() => setView({ kind: 'sealed' })} onText={text => acceptAnswers(g, text)} />;
       break;
     case 'reveal':
-    case 'final':
     case 'poster':
     case 'explore':
     case 'globe':
@@ -249,17 +247,17 @@ export function App() {
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => update({ ...g, been: { ...g.been, [key]: together } })}
-        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
-      else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}
-        toExplore={explore.filter(e => !e.went).length} states={states} onPoster={() => setView({ kind: 'poster' })} />;
+        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'poster', build: true }); }} />;
       else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}
-        round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} centre={centre} onBack={() => setView({ kind: 'poster' })} />;
+        round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} centre={centre} onBack={() => setView({ kind: 'poster' })}
+        onList={() => setView({ kind: 'explore' })} />;
       else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'poster' })} />;
       else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
-        onExplore={() => setView({ kind: 'explore' })} onGlobe={showNames => setView({ kind: 'globe', showNames })}
+        build={view.kind === 'poster' && !!view.build} onBuilt={() => setView({ kind: 'poster' })}
+        onGlobe={showNames => setView({ kind: 'globe', showNames })}
         onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew}
         onClear={() => { clearGame(); setG(null); setView({ kind: 'home' }); }} />;
       break;

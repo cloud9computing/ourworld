@@ -64,7 +64,7 @@ export const copy = {
   onlyKeptSub: 'It’s in your shape too.',
   moreOfWorld: (who: string, cities: string) => `More of ${who}’s world: ${cities}`,
   yourShape: (n: number) => `Your shape: ${plural(n, 'place')}`,
-  thisIsYourWorld: 'This is your world',
+  thisIsOurWorld: 'This is our world',
 
   yourWorld: (name: string) => `${name}’s world`,
   ourWorld: 'Our world',
@@ -81,8 +81,16 @@ export const copy = {
   placesBetween: (places: number, countries: number) =>
     `${places} ${places === 1 ? 'place' : 'places'} between you · ${countries} ${countries === 1 ? 'country' : 'countries'}`,
   exploredTogether: 'Every place, explored together',
-  tapToExplore: 'Tap to explore',
-  spinButton: 'Let luck pick our next place',
+  // speclet v9: the payoff flow
+  share: 'Share',
+  whereFirst: 'Where to first? →',
+  shareNow: 'Share now',
+  saveImage: 'Save image',
+  playAgain: 'Play again',
+  backToOurWorld: 'Back to our world',
+  ourWorldBack: 'Our world',
+  shareNextStop: 'Share “Next stop”',
+  spinButton: 'Spin to pick our next place',
   luckSays: 'Luck says:',
   spinAgain: 'Spin again',
   nextStop: 'Next stop:',

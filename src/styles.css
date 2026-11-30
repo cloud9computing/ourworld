@@ -158,23 +158,6 @@ form { display: grid; gap: 18px; }
 .reveal-foot { display: grid; gap: 6px; justify-items: center; }
 .foot-chart { width: 86px; filter: blur(1.2px); }
 
-/* final beat */
-.final { justify-content: center; gap: 18px; transition: background .8s; }
-.final-title { opacity: 0; transition: opacity .8s; }
-.final.title .final-title, .final.merge .final-title, .final.draw .final-title, .final.done .final-title { opacity: 1; }
-.final-stage { position: relative; width: min(86vw, 400px); aspect-ratio: 1; align-self: center; opacity: 0; transition: opacity .6s; }
-.final.merge .final-stage, .final.draw .final-stage, .final.done .final-stage { opacity: 1; }
-.final-stage .chart { position: absolute; inset: 0; transition: transform 1.2s ease-in-out, opacity 1.2s; }
-.final-a { transform: translateX(-30%) scale(.55); }
-.final-b { transform: translateX(30%) scale(.55); }
-.final.draw .final-a, .final.draw .final-b, .final.done .final-a, .final.done .final-b { transform: none; opacity: .35; }
-.final.merge .final-a, .final.merge .final-b { transform: none; }
-.final-counts, .final-cta { opacity: 0; transition: opacity .6s; }
-.final-counts { display: grid; gap: 4px; }
-.final-share { font-family: var(--serif); font-style: italic; font-size: 88px; line-height: 1; color: var(--pink); margin: 0; }
-.final-share.small { font-size: 40px; }
-.final.done .final-counts, .final.done .final-cta { opacity: 1; }
-.final.dim { background: #000; }
 
 /* poster */
 .poster-preview { width: 100%; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); align-self: center; }
@@ -189,7 +172,7 @@ form { display: grid; gap: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .loop-a, .loop-b, .loop-ours, .chart .pulse, .card.glow { animation: none; }
   .loop-a, .loop-b { opacity: 0; }
-  .flip-inner, .final-stage .chart { transition: none; }
+  .flip-inner { transition: none; }
 }
 
 /* v3: ask-your-partner prompts, discovery moments, places to explore */
@@ -222,7 +205,7 @@ form { display: grid; gap: 18px; }
 @keyframes ringPulseFaint { 0%, 100% { opacity: .85; } 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .explore-ring, .explore-ring.many { animation: none; } }
 
-/* the final beat: the pink outline draws itself, then the fill fades in (no per-frame rebuilding) */
+/* the pink outline draws itself, then the fill fades in (no per-frame rebuilding) */
 .draw-in { stroke-dashoffset: 1; animation: drawIn 3s ease-in-out forwards; }
 .fill-in { opacity: 0; animation: fillIn .8s ease-out 2.8s forwards; }
 @keyframes drawIn { to { stroke-dashoffset: 0; } }
@@ -233,8 +216,6 @@ form { display: grid; gap: 18px; }
 .poster-preview { position: relative; }
 .hero-tap { position: absolute; background: transparent; border: 0; border-radius: 24px; cursor: pointer; }
 .hero-tap:focus-visible { outline: 2px solid var(--pink); }
-.tap-hint { animation: hintPulse 2.4s ease-in-out infinite; }
-@keyframes hintPulse { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .explore-globe { position: fixed; inset: 0; display: flex; flex-direction: column; background: radial-gradient(120% 70% at 50% 45%, #2a0a22 0%, #12060f 45%, var(--bg) 75%); overflow: hidden; animation: fadeIn .4s ease-out; }
@@ -246,12 +227,59 @@ form { display: grid; gap: 18px; }
 .globe-wrap { flex: 1; position: relative; min-height: 0; }
 .globe { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .eg-foot { padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); }
-.eg-card { position: absolute; left: 0; right: 0; bottom: 0; background: #100d17f2; border-top: 1px solid #3a2a40; border-radius: 22px 22px 0 0;
-  padding: 10px 20px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 6px; animation: slideUp .35s ease-out; max-width: 520px; margin: 0 auto; }
+.eg-card { position: relative; width: 100%; background: #100d17f2; border-top: 1px solid #3a2a40; border-radius: 22px 22px 0 0;
+  padding: 10px 20px 8px; display: grid; gap: 6px; animation: slideUp .35s ease-out; max-width: 520px; margin: 0 auto; }
 @keyframes slideUp { from { transform: translateY(100%); } to { transform: none; } }
 .eg-card.luck { border-top-color: var(--pink); box-shadow: 0 -10px 40px rgba(255, 46, 126, .25); }
 .eg-grab { width: 40px; height: 4px; border-radius: 2px; background: #4a4058; justify-self: center; margin-bottom: 4px; }
 .eg-name { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 40px; line-height: 1.05; margin: 0; }
 .eg-origin { margin: 4px 0 0; font-size: 15px; color: #e2dce8; }
 .eg-steps { display: flex; justify-content: space-between; margin-top: 4px; }
-@media (prefers-reduced-motion: reduce) { .eg-card, .explore-globe { animation: none; } .tap-hint { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .eg-card, .explore-globe { animation: none; } }
+
+/* speclet v9: the payoff. The poster builds itself after the last reveal card; a tap skips to the end. */
+.poster-actions { display: grid; gap: 10px; }
+.foot-links { justify-content: center; gap: 18px; margin-top: 4px; }
+.foot-links .link { font-size: 14px; color: var(--muted); }
+.pb-title { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 5; }
+.pb-title .display { opacity: 0; margin: 0; font-size: clamp(40px, 11vw, 60px); }
+.building.build .pb-title .display { animation: pbTitle 1.8s ease-in-out .8s forwards; }
+.building.short .pb-title .display { animation: fadeIn .3s ease-out forwards; }
+@keyframes pbTitle { 0% { opacity: 0; } 25%, 72% { opacity: 1; } 100% { opacity: 0; } }
+.building { cursor: pointer; }
+.building .topbar, .building .poster-actions, .building .foot-links, .building .poster-preview { border-color: transparent; }
+.building.build .topbar, .building.build .poster-actions, .building.build .foot-links { opacity: 0; animation: fadeIn .4s ease-out 7s forwards; }
+.building.short .poster-preview, .building.short .topbar, .building.short .poster-actions, .building.short .foot-links { visibility: hidden; }
+.building.build .pb { opacity: 0; animation: fadeIn .6s ease-out forwards; }
+.building.build .pb-small { animation-duration: 1s; animation-delay: 2.6s; }
+.building.build .pb-big { animation-delay: 3.6s; }
+.building.build .pb-names { animation-duration: .4s; animation-delay: 5.6s; }
+.building.build .pb-hero { animation-duration: .3s; animation-delay: 5.8s; }
+.building.build .pb-rest { animation-delay: 6.6s; }
+/* the silver shapes slide down from the small globes into the large one */
+.building.build .pb-ghost { opacity: 0; animation: pbGhost 1.6s ease-in-out 3.6s forwards; }
+@keyframes pbGhost {
+  0% { opacity: .9; transform: translate(var(--dx), var(--dy)) scale(var(--s)); }
+  75% { opacity: .7; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+/* then the pink outline draws itself, and each marker appears as the line reaches it */
+.building.build .draw-in { animation-duration: 1.6s; animation-delay: 4s; }
+.building.build .fill-in { animation-delay: 5.4s; }
+.building.build .mk-in { opacity: 0; animation: fadeIn .3s ease-out forwards; animation-delay: calc(4s + var(--d) * 1.6s); }
+
+/* the share sheet */
+.sheet-backdrop { position: fixed; inset: 0; background: #0009; display: flex; align-items: flex-end; justify-content: center; z-index: 20; animation: fadeIn .2s ease-out; }
+.sheet { width: 100%; max-width: 520px; background: #100d17; border-top: 1px solid #3a2a40; border-radius: 22px 22px 0 0; padding: 10px 20px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; animation: slideUp .3s ease-out; }
+.formats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.format { display: grid; justify-items: center; gap: 4px; background: none; border: 1px solid var(--line); border-radius: 14px; padding: 10px; color: var(--ink); cursor: pointer; }
+.format.on { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink); }
+.format img { width: 100%; max-width: 120px; border-radius: 6px; display: block; }
+.format .meta { font-size: 11px; }
+
+/* explore globe (v9): "← Our world", a list link, and the card above the Spin button */
+.eg-head .eg-back { font-size: 15px; white-space: nowrap; }
+.eg-head .eg-list { font-size: 14px; color: var(--muted); justify-self: end; }
+.eg-head { grid-template-columns: auto 1fr auto !important; gap: 8px; }
+.eg-luck { display: grid; gap: 8px; margin-top: 4px; padding-bottom: env(safe-area-inset-bottom); }
+@media (prefers-reduced-motion: reduce) { .building .pb, .building .pb-ghost, .building .mk-in { animation: none !important; opacity: 1; } }

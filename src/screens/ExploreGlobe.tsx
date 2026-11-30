@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { byId, promptFor } from '../data/bank';
 import { distanceLine, spinPick, type ExploreEntry } from '../lib/explore';
@@ -10,9 +10,11 @@ import { Globe, type GlobeHandle } from '../components/Globe';
 const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
 /** The explore globe (speclet v6): only the places still to explore, a card for each, and Spin. */
-export function ExploreGlobe({ entries, together, round, names, showNames, land, centre, onBack }: {
+export function ExploreGlobe({ entries, together, round, names, showNames, land, centre, onBack, onList }: {
   entries: ExploreEntry[]; together: City[]; round: number; names: [string, string]; showNames: boolean;
   land: ArrayLike<number>; centre?: { lat: number; lon: number }; onBack: () => void;
+  /** The same places as a list, with ticking off and syncing (v3 R4). */
+  onList?: () => void;
 }) {
   const globe = useRef<GlobeHandle>(null);
   const [selected, setSelected] = useState<number | undefined>();
@@ -31,6 +33,11 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
     if (!fromSpin) globe.current?.flyTo(id);
   };
   const close = () => { setSelected(undefined); setLuck(false); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const step = (by: number) => {
     if (index < 0) return;
     open(entries[(index + by + entries.length) % entries.length].place.id);
@@ -73,9 +80,9 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
   return (
     <main className="explore-globe">
       <header className="eg-head">
-        <button className="link" onClick={onBack} aria-label="Back to the poster">←</button>
+        <button className="link eg-back" onClick={onBack}>← {copy.ourWorldBack}</button>
         <div className="eg-count"><span className="eg-number">{entries.length}</span><span className="meta">{copy.toExplore}</span></div>
-        <span />
+        {onList ? <button className="link eg-list" onClick={onList} aria-label={copy.yourPlacesToExplore}>List</button> : <span />}
       </header>
       <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} onPick={id => open(id)} onTapEmpty={close}
         label={`A globe with ${entries.length} places still to explore`} />
@@ -91,21 +98,24 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
           <p className="prompt">{prompt}</p>
           {dist && <p className="hint">{copy.kmFrom(dist.km, dist.from.name)}</p>}
           {luck ? (
-            <div className="row">
+            // after a spin (v9): spin again, share the "Next stop" image, or go back to the poster
+            <div className="eg-luck">
               <button className="secondary" onClick={spin} disabled={spinning}>{copy.spinAgain}</button>
-              <button className="primary" onClick={share} disabled={busy}>{busy ? 'Making it…' : 'Share'}</button>
+              <button className="primary" onClick={share} disabled={busy}>{busy ? 'Making it…' : copy.shareNextStop}</button>
+              <button className="link center" onClick={onBack}>{copy.backToOurWorld}</button>
             </div>
           ) : (
+            // a ring tapped without spinning: only previous and next (swipe down or tap the globe to close)
             <div className="eg-steps">
               <button className="link" onClick={() => step(-1)} aria-label="Previous place">← Previous</button>
-              <button className="link" onClick={close} aria-label="Close">Close</button>
               <button className="link" onClick={() => step(1)} aria-label="Next place">Next →</button>
             </div>
           )}
           {error && <p className="error">{error}</p>}
         </section>
       )}
-      {!entry && (
+      {/* Spin stays at the bottom, except after a spin, where the card has its own "Spin again" */}
+      {!luck && (
         <footer className="eg-foot">
           <button className="primary" onClick={spin} disabled={spinning || !entries.length}>{copy.spinButton}</button>
         </footer>
