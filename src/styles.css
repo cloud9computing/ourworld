@@ -228,3 +228,30 @@ form { display: grid; gap: 18px; }
 @keyframes drawIn { to { stroke-dashoffset: 0; } }
 @keyframes fillIn { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .draw-in { animation: none; stroke-dashoffset: 0; } .fill-in { animation: none; opacity: 1; } }
+
+/* v6: the explore globe */
+.poster-preview { position: relative; }
+.hero-tap { position: absolute; background: transparent; border: 0; border-radius: 24px; cursor: pointer; }
+.hero-tap:focus-visible { outline: 2px solid var(--pink); }
+.tap-hint { animation: hintPulse 2.4s ease-in-out infinite; }
+@keyframes hintPulse { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.explore-globe { position: fixed; inset: 0; display: flex; flex-direction: column; background: radial-gradient(120% 70% at 50% 45%, #2a0a22 0%, #12060f 45%, var(--bg) 75%); overflow: hidden; animation: fadeIn .4s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.eg-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: calc(10px + env(safe-area-inset-top)) 12px 0; }
+.eg-head .link { font-size: 22px; color: var(--ink); }
+.eg-count { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.eg-number { font-family: var(--serif); font-style: italic; font-size: 40px; line-height: 1; color: var(--pink); }
+.globe-wrap { flex: 1; position: relative; min-height: 0; }
+.globe { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.eg-foot { padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); }
+.eg-card { position: absolute; left: 0; right: 0; bottom: 0; background: #100d17f2; border-top: 1px solid #3a2a40; border-radius: 22px 22px 0 0;
+  padding: 10px 20px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 6px; animation: slideUp .35s ease-out; max-width: 520px; margin: 0 auto; }
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: none; } }
+.eg-card.luck { border-top-color: var(--pink); box-shadow: 0 -10px 40px rgba(255, 46, 126, .25); }
+.eg-grab { width: 40px; height: 4px; border-radius: 2px; background: #4a4058; justify-self: center; margin-bottom: 4px; }
+.eg-name { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 40px; line-height: 1.05; margin: 0; }
+.eg-origin { margin: 4px 0 0; font-size: 15px; color: #e2dce8; }
+.eg-steps { display: flex; justify-content: space-between; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .eg-card, .explore-globe { animation: none; } .tap-hint { animation: none; } }

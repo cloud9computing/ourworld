@@ -17,6 +17,8 @@ export type PosterOptions = {
   showNames: boolean;
   /** The one place name on the poster, on the featured star, and the place in the "Next" line. Off hides both. */
   showPlace: boolean;
+  /** On screen only (never in the exported image): the faint "Tap to explore" hint under the caption (v6). */
+  hint?: boolean;
   /** Places still to explore (the ◉ and ○ places), and the first of them with where it came from. */
   explore: { count: number; next?: { name: string; origin: string } };
   land: ArrayLike<number>;
@@ -87,6 +89,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   // nothing left to explore: the number is the places they've been together
   s += serif(W / 2, L.share, String(exploring ? o.explore.count : m.counts.places), bigSize, LOOK.pink);
   s += mono(W / 2, L.of, exploring ? copy.toExplore : copy.exploredTogether, story ? 21 : 19, 'fill-opacity=".85"');
+  if (o.hint && exploring) s += mono(W / 2, L.of + (story ? 30 : 27), copy.tapToExplore, story ? 15 : 14, 'class="tap-hint" fill-opacity=".5"');
   const stats = copy.placesBetween(m.counts.places, m.counts.countries);
   s += `<text x="${W / 2}" y="${L.support}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${story ? 26 : 23}" fill="${LOOK.cream}" fill-opacity=".85">${esc(stats)}</text>`;
 
@@ -153,4 +156,11 @@ function legend(cx: number, y: number, size: number): string {
     x += sep;
   });
   return out + `</g>`;
+}
+
+/** Where the hero number sits on the poster, as fractions of its width and height: the tap target (v6). */
+export function heroBox(format: PosterFormat): { left: number; top: number; width: number; height: number } {
+  const { w, h } = FORMATS[format];
+  const y = format === 'story' ? 1580 : 1052, size = format === 'story' ? 200 : 170;
+  return { left: (w / 2 - 220) / w, top: (y - size * 0.8) / h, width: 440 / w, height: (size * 0.8 + 60) / h };
 }

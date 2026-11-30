@@ -81,6 +81,14 @@ export const copy = {
   placesBetween: (places: number, countries: number) =>
     `${places} ${places === 1 ? 'place' : 'places'} between you · ${countries} ${countries === 1 ? 'country' : 'countries'}`,
   exploredTogether: 'Every place, explored together',
+  tapToExplore: 'Tap to explore',
+  spinButton: 'Let luck pick our next place',
+  luckSays: 'Luck says:',
+  spinAgain: 'Spin again',
+  nextStop: 'Next stop:',
+  kmFrom: (km: number, place: string) => `${(Math.round(km / 10) * 10).toLocaleString('en-US')} km from ${place}`,
+  /** The prompt for a place from the "places you love" list, which has no question of its own. */
+  lovedPrompt: 'What do you love about it?',
   legendTogether: 'Been together',
   legendOne: 'One of you',
   legendNeither: 'Neither yet',

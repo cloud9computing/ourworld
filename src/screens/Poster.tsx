@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
 import { copy } from '../data/copy';
 import { buildWorld } from '../lib/shape/world';
-import { FORMATS, posterSvg, type PosterFormat } from '../lib/shape/poster';
+import { FORMATS, heroBox, posterSvg, type PosterFormat } from '../lib/shape/poster';
 import { loadFontCss, svgToPng } from '../lib/assets';
 import { mentions, type Person } from '../state/people';
 import { exploreCount, nextToExplore, type ExploreEntry, type MergedPlace } from '../lib/explore';
 
-export function Poster({ a, b, land, continentOf, explore, states, onExplore, onPlayAgain, onClear, onBack }: {
+export function Poster({ a, b, land, continentOf, explore, states, onExplore, onGlobe, onPlayAgain, onClear, onBack }: {
   a: Person; b: Person; land: ArrayLike<number>; continentOf: (cc: string) => string; explore: ExploreEntry[];
   /** Every place with its state (v7): the markers and the one shape per globe. */
   states: MergedPlace[];
-  onExplore: () => void; onPlayAgain: () => void; onClear: () => void; onBack: () => void;
+  onExplore: () => void;
+  /** The hero number opens the explore globe (v6); the globe's share image follows the hide-names choice. */
+  onGlobe: (showNames: boolean) => void;
+  onPlayAgain: () => void; onClear: () => void; onBack: () => void;
 }) {
   const [format, setFormat] = useState<PosterFormat>('story');
   const [showNames, setShowNames] = useState(true);
@@ -23,7 +26,7 @@ export function Poster({ a, b, land, continentOf, explore, states, onExplore, on
   const names: [string, string] = [a.name, b.name];
   const count = exploreCount(explore), next = nextToExplore(explore);
   const ex = useMemo(() => ({ count, next: next && { name: next.place.name, origin: next.posterOrigin } }), [count, next]);
-  const preview = useMemo(() => posterSvg(model, { format, names, showNames, showPlace, explore: ex, land, link }), [model, format, showNames, showPlace, ex, land, link]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preview = useMemo(() => posterSvg(model, { format, names, showNames, showPlace, explore: ex, land, link, hint: true }), [model, format, showNames, showPlace, ex, land, link]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const makePng = async () => {
     const fontCss = await loadFontCss();
@@ -46,8 +49,15 @@ export function Poster({ a, b, land, continentOf, explore, states, onExplore, on
   return (
     <main className="screen poster">
       <div className="topbar"><button className="link" onClick={onBack}>← Back</button><span className="eyebrow pink">Your poster</span></div>
-      <div className={`poster-preview ${format}`} role="img" aria-label={copy.altText(model.counts.places, count)}
-        dangerouslySetInnerHTML={{ __html: preview.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto" ') }} />
+      <div className={`poster-preview ${format}`}>
+        <div role="img" aria-label={copy.altText(model.counts.places, count)}
+          dangerouslySetInnerHTML={{ __html: preview.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto" ') }} />
+        {count > 0 && (() => {
+          const box = heroBox(format);
+          return <button className="hero-tap" aria-label={`${count} ${copy.toExplore}. ${copy.tapToExplore}`} onClick={() => onGlobe(showNames)}
+            style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} />;
+        })()}
+      </div>
       <div className="toggles">
         <div className="seg">
           <button className={format === 'story' ? 'on' : ''} onClick={() => setFormat('story')}>Story</button>
