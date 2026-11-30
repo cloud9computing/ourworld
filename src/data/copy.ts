@@ -80,6 +80,9 @@ export const copy = {
   placesTogether: (places: number, countries: number) =>
     `${places} ${places === 1 ? 'place' : 'places'} together · ${countries} ${countries === 1 ? 'country' : 'countries'}`,
   exploredTogether: 'Every place, explored together',
+  legendTogether: 'Been together',
+  legendOne: 'One of you',
+  legendNeither: 'Neither yet',
   altText: (places: number, toExplore: number) =>
     `A glowing pink shape joining ${places} places on a faded world map, with each partner's own world in silver, and ${toExplore} places still to explore`,
 };

@@ -1,33 +1,57 @@
-// Places to explore (PRD changes v3, R4): the other's past places you haven't been to together, plus dreams.
+// Place states (speclet v7, section 1) and the places-to-explore list built from them (v3 R4).
+//
+// Every place in the game has exactly one state:
+//   together  ★ been together: an Act 2 answer, an Act 1 place marked "We've been together", the
+//             "places we've been" and "lived together" lists, a place both named as somewhere they've
+//             been, or a place ticked off as "We went"
+//   one       ◉ one of you: from one partner's world (Act 1 marked "Not yet", a place they want to show
+//             the other, the "places you love" list and the perfect date in "Just met"), or a dream that
+//             one of them has been to
+//   neither   ○ neither yet: a dream neither has been to
+// The most explored state wins, and places within 50 km merge, taking the most explored state.
+// The places to explore (the hero number, and the rings on the large globe) are the ◉ and ○ places.
 import { byId, JUST_MET, originText, type BankQuestion, type Tier } from '../data/bank';
 import { distanceKm } from './shape/geo';
 import { MERGE_KM } from './shape/polygon';
 import type { City } from './places/index';
 import type { Person } from '../state/people';
 
+import type { PlaceState } from './shape/world';
+export type { PlaceState };
+const RANK: Record<PlaceState, number> = { together: 0, one: 1, neither: 2 };
+/** The most explored of two states. */
+export const moreExplored = (x: PlaceState, y: PlaceState): PlaceState => (RANK[x] <= RANK[y] ? x : y);
+
 export type ExploreEntry = {
   place: City;
+  state: 'one' | 'neither';
   /** For the list: "where Ravi was happiest as a kid", "you both dream of it". */
   origin: string;
   /** For the poster's dream line: "where Ravi was happiest as a kid", "where you both want to go". */
   posterOrigin: string;
-  /** 1 dreams both named, 2 places from a partner's past (and places to go back to), 3 other dreams. */
+  /** 1 dreams both named, 2 places from one partner's world, 3 other dreams. */
   group: 1 | 2 | 3;
+  /** Ticked off as "We went": kept in the list (so it can be undone) but no longer counted. */
   went: boolean;
-  /** Who named it: 0 or 1 (by role), or 'both' for a shared dream. */
-  owner: 0 | 1 | 'both';
-  /** A place from the owner's own world (the other hasn't been): ringed on the owner's small chart. */
-  inWorld: boolean;
 };
 
-const near = (a: City, b: City) => a.id === b.id || distanceKm(a, b) <= MERGE_KM;
+const near = (a: { id: number; lat: number; lon: number }, b: { id: number; lat: number; lon: number }) =>
+  a.id === b.id || distanceKm(a, b) <= MERGE_KM;
 const nearAny = (p: City, list: City[]) => list.some(q => near(p, q));
 
 export const beenKey = (questionId: number, role: 0 | 1) => `${questionId}:${role}`;
 
+/** Kinds of answer that are places the answerer has been. */
+const VISITED = new Set(['past', 'us', 'mine', 'show', 'backTo']);
+
 /** Every place a person named anywhere: answers (except guesses) and lists. */
 export function namedBy(p: Person, questions: BankQuestion[]): City[] {
   return [...questions.filter(q => q.kind !== 'guess').map(q => p.answers[q.id]).filter((c): c is City => !!c), ...p.together, ...p.lived];
+}
+
+/** Places a person has been: every answer except dreams and guesses, and their lists. */
+function visitedBy(p: Person, questions: BankQuestion[]): City[] {
+  return [...questions.filter(q => VISITED.has(q.kind)).map(q => p.answers[q.id]).filter((c): c is City => !!c), ...p.together, ...p.lived];
 }
 
 /**
@@ -38,61 +62,106 @@ export function alreadyShared(place: City, other: Person, questions: BankQuestio
   return nearAny(place, namedBy(other, questions));
 }
 
-export function exploreList(args: {
-  tier: Tier; questions: number[]; a: Person; b: Person; been: Record<string, boolean>; went: number[];
-}): ExploreEntry[] {
+type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean };
+
+export type StateArgs = { tier: Tier; questions: number[]; a: Person; b: Person; been: Record<string, boolean>; went: number[] };
+
+/** Every place both partners named, each with its state, before merging. */
+function sources(args: StateArgs): Source[] {
   const { tier, a, b, been } = args;
   const qs = args.questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q);
   const justMet = tier === JUST_MET;
-
-  // places the couple has already been to together
-  const together: City[] = [];
-  for (const p of [a, b]) {
-    for (const q of qs) {
-      const c = p.answers[q.id];
-      if (!c) continue;
-      if (q.kind === 'us' || q.kind === 'backTo') together.push(c);
-      if (q.kind === 'past' && been[beenKey(q.id, p.role)] === true) together.push(c);
-    }
-    if (!justMet) together.push(...p.together, ...p.lived);
-  }
-
-  type Candidate = ExploreEntry & { order: number };
-  const out: Candidate[] = [];
-  const dreamsOf = (p: Person) => qs.filter(q => q.kind === 'dream' || q.kind === 'show').map(q => p.answers[q.id]).filter((c): c is City => !!c);
-  const dreamsA = dreamsOf(a), dreamsB = dreamsOf(b);
+  const visA = visitedBy(a, qs), visB = visitedBy(b, qs);
+  const went = new Set(args.went);
+  const out: Source[] = [];
 
   qs.forEach((q, qi) => {
+    if (q.kind === 'guess') return; // a guess is about the other person, not a place in anyone's world
     for (const [owner, other] of [[a, b], [b, a]] as [Person, Person][]) {
       const place = owner.answers[q.id];
       if (!place) continue;
       const order = qi * 2 + owner.role;
       const origin = originText(q, owner.name, other.name);
-      if (q.kind === 'past') {
-        const notYet = justMet ? !alreadyShared(place, other, qs) : been[beenKey(q.id, owner.role)] === false;
-        if (notYet) out.push({ place, origin, posterOrigin: origin, group: 2, went: false, order, owner: owner.role, inWorld: true });
-      } else if (q.kind === 'backTo') {
-        out.push({ place, origin, posterOrigin: origin, group: 2, went: false, order, owner: owner.role, inWorld: false });
-      } else if (q.kind === 'dream' || q.kind === 'show') {
-        const shared = nearAny(place, owner === a ? dreamsB : dreamsA);
-        out.push(shared
-          ? { place, origin: 'you both dream of it', posterOrigin: 'where you both want to go', group: 1, went: false, order, owner: 'both', inWorld: false }
-          : { place, origin, posterOrigin: origin, group: 3, went: false, order, owner: owner.role, inWorld: q.kind === 'show' });
+      const ownVisits = owner === a ? visA : visB, otherVisits = owner === a ? visB : visA;
+      let state: PlaceState;
+      if (q.kind === 'us' || q.kind === 'backTo') {
+        state = justMet ? (nearAny(place, otherVisits) ? 'together' : 'one') : 'together';
+      } else if (q.kind === 'past') {
+        if (justMet) state = nearAny(place, namedBy(other, qs)) ? 'together' : 'one';
+        else if (been[beenKey(q.id, owner.role)] === true) state = 'together';
+        else if (been[beenKey(q.id, owner.role)] === false) state = 'one';
+        // not decided on this phone (the reveal ran on the other one): shared if the other named it, else one of you
+        else state = alreadyShared(place, other, qs) ? 'together' : 'one';
+      } else if (q.kind === 'mine' || q.kind === 'show') {
+        state = nearAny(place, otherVisits) ? 'together' : 'one';
+      } else {
+        // a dream: neither yet, unless one or both of them have been there
+        const mine = nearAny(place, ownVisits), theirs = nearAny(place, otherVisits);
+        state = mine && theirs ? 'together' : mine || theirs ? 'one' : 'neither';
       }
+      if (went.has(place.id)) state = 'together';
+      const dream = q.kind === 'dream';
+      const sharedDream = dream && nearAny(place, qs.filter(x => x.kind === 'dream').map(x => other.answers[x.id]).filter((c): c is City => !!c));
+      out.push({
+        place, state, isDream: dream, order,
+        origin: sharedDream ? 'you both dream of it' : origin,
+        posterOrigin: sharedDream ? 'where you both want to go' : origin,
+        group: sharedDream && state === 'neither' ? 1 : state === 'one' ? 2 : 3,
+      });
     }
   });
 
-  out.sort((x, y) => x.group - y.group || x.order - y.order);
-  const went = args.went;
-  const result: ExploreEntry[] = [];
-  for (const c of out) {
-    // a place to go back to is shared on purpose; everything else already visited together is left out
-    if (c.origin !== 'somewhere to go back to' && nearAny(c.place, together)) continue;
-    if (result.some(r => near(r.place, c.place))) continue; // duplicates merge (the first, most important, wins)
-    const { order: _order, ...entry } = c;
-    result.push({ ...entry, went: went.some(id => id === c.place.id) });
+  // the lists: "places we've been" and "lived together" are shared; in "Just met" the list is each person's own
+  const listOrder = qs.length * 2;
+  for (const [owner, other] of [[a, b], [b, a]] as [Person, Person][]) {
+    for (const place of [...owner.together, ...owner.lived]) {
+      let state: PlaceState = justMet ? (nearAny(place, namedBy(other, qs)) ? 'together' : 'one') : 'together';
+      if (went.has(place.id)) state = 'together';
+      const origin = `a place ${owner.name} loves`;
+      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2 });
+    }
   }
-  return result;
+  return out;
+}
+
+export type MergedPlace = Source & { members: City[] };
+
+/** Places merged within 50 km, each with the most explored state of its members. */
+export function placeStates(args: StateArgs): MergedPlace[] {
+  // the most explored sources first, so each merged place is named after its most important source
+  const all = sources(args).sort((x, y) => RANK[x.state] - RANK[y.state] || x.group - y.group || x.order - y.order);
+  const merged: MergedPlace[] = [];
+  for (const s of all) {
+    const hit = merged.find(m => m.members.some(p => near(p, s.place)));
+    if (hit) { if (!hit.members.some(p => p.id === s.place.id)) hit.members.push(s.place); hit.state = moreExplored(hit.state, s.state); }
+    else merged.push({ ...s, members: [s.place] });
+  }
+  return merged;
+}
+
+/** A lookup from any place to its state (most explored of everything within 50 km). */
+export function stateLookup(args: StateArgs): (p: { id: number; lat: number; lon: number }) => PlaceState | undefined {
+  const merged = placeStates(args);
+  return p => {
+    let best: PlaceState | undefined;
+    for (const m of merged) if (m.members.some(x => near(x, p))) best = best ? moreExplored(best, m.state) : m.state;
+    return best;
+  };
+}
+
+/**
+ * The places to explore: every ◉ and ○ place, ordered dreams both named first, then places from one partner's
+ * world, then other dreams (ties keep question order). Places ticked off as "We went" stay in the list, marked.
+ */
+export function exploreList(args: StateArgs): ExploreEntry[] {
+  const open = placeStates({ ...args, went: [] }).filter(m => m.state !== 'together');
+  const went = new Set(args.went);
+  return open
+    .sort((x, y) => x.group - y.group || x.order - y.order)
+    .map(m => ({
+      place: m.place, state: m.state as 'one' | 'neither', origin: m.origin, posterOrigin: m.posterOrigin, group: m.group,
+      went: m.members.some(p => went.has(p.id)),
+    }));
 }
 
 /** How many places are still to explore: everything not ticked off. */

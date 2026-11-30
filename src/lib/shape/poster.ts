@@ -1,8 +1,7 @@
 // The poster (PRD v2, F14 and F15): "mine + yours = ours".
 // Story: two small silver charts, a "+", a pink "=", and the large pink chart, all at the same scale and centre.
 // Feed: the combined chart only.
-import { chartSvg, LOOK, type ExplorePoint } from './chart';
-import { ghostShape } from './world';
+import { chartSvg, LOOK, markerSvg } from './chart';
 import type { WorldModel } from './world';
 import { copy } from '../../data/copy';
 
@@ -18,17 +17,8 @@ export type PosterOptions = {
   showNames: boolean;
   /** The one place name on the poster, on the featured star, and the place in the "Next" line. Off hides both. */
   showPlace: boolean;
-  /**
-   * Places still to explore (not ticked off): the hero number, the rings on the large chart (one per place),
-   * the places each partner's small chart rings, and the next one with where it came from.
-   */
-  explore: {
-    count: number;
-    next?: { id?: number; name: string; origin: string };
-    places?: ExplorePoint[];
-    ringIdsA?: number[];
-    ringIdsB?: number[];
-  };
+  /** Places still to explore (the ◉ and ○ places), and the first of them with where it came from. */
+  explore: { count: number; next?: { name: string; origin: string } };
   land: ArrayLike<number>;
   link: string;
   fontCss?: string;
@@ -50,8 +40,8 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const [na, nb] = o.names.map(n => n.trim() || 'You');
   // story: two small charts, then the large one; feed: the large one only
   const L = story
-    ? { big: { cy: 930, r: 360 }, hero: 1396, share: 1572, of: 1624, support: 1688, dream: 1752, cta: 1852 }
-    : { big: { cy: 450, r: 345 }, hero: 900, share: 1050, of: 1098, support: 1154, dream: 1208, cta: 1300 };
+    ? { big: { cy: 905, r: 350 }, legend: 1318, hero: 1410, share: 1580, of: 1630, support: 1690, dream: 1752, cta: 1852 }
+    : { big: { cy: 430, r: 330 }, legend: 822, hero: 902, share: 1052, of: 1098, support: 1154, dream: 1208, cta: 1300 };
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
   if (o.fontCss) s += `<style>${o.fontCss}</style>`;
   s += `<defs><radialGradient id="neb" cx="540" cy="${L.big.cy}" r="${H * 0.55}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3a0a2a" stop-opacity=".8"/><stop offset=".6" stop-color="#150818" stop-opacity=".5"/><stop offset="1" stop-color="${LOOK.bg}" stop-opacity="0"/></radialGradient></defs>`;
@@ -64,14 +54,13 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   }
 
   const exploring = o.explore.count > 0;
-  const places = exploring ? o.explore.places ?? [] : [];
 
-  // 1. mine + yours: two small silver charts, at the same scale and centre as the large one.
-  // Each rings its own places the other hasn't been to yet; dreams aren't shown here.
+  // 1. mine + yours: two small silver globes, at the same scale and centre as the large one. Each joins every
+  // place in that person's world, dreams included, and shows each place's marker (v7).
   if (story) {
     const small = { r: 172, cy: 250, ax: 285, bx: 795 };
-    s += chartSvg(m, { cx: small.ax, cy: small.cy, r: small.r, land: o.land, mode: 'a', view: m.view, dreams: false, ringIds: exploring ? o.explore.ringIdsA : [], id: 'pa' });
-    s += chartSvg(m, { cx: small.bx, cy: small.cy, r: small.r, land: o.land, mode: 'b', view: m.view, dreams: false, ringIds: exploring ? o.explore.ringIdsB : [], id: 'pb' });
+    s += chartSvg(m, { cx: small.ax, cy: small.cy, r: small.r, land: o.land, mode: 'a', view: m.view, dreams: false, id: 'pa' });
+    s += chartSvg(m, { cx: small.bx, cy: small.cy, r: small.r, land: o.land, mode: 'b', view: m.view, dreams: false, id: 'pb' });
     s += `<text x="${W / 2}" y="${small.cy + 22}" text-anchor="middle" font-family="Inter, sans-serif" font-size="64" font-weight="300" fill="${LOOK.cream}">+</text>`;
     const la = o.showNames ? copy.yourWorld(na) : copy.mine, lb = o.showNames ? copy.yourWorld(nb) : copy.yours;
     for (const [x, label] of [[small.ax, la], [small.bx, lb]] as [number, string][]) {
@@ -81,14 +70,12 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
     }
   }
 
-  // 2. the large pink chart: one named shared star, a hollow ring for every place still to explore,
-  // and a ghost outline of the world with all of them added
-  const label = o.showPlace && o.explore.next?.id !== undefined ? { id: o.explore.next.id, text: o.explore.next.name } : undefined;
-  s += chartSvg(m, {
-    cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po',
-    explore: places.length ? { places, ghost: ghostShape(m, places.map(p => ({ ...p, name: '', cc: '', admin: '' }))), label } : undefined,
-  });
+  // 2. the large pink globe: every place in either world, one shape, ★ ◉ ○ markers, at most one label
+  s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po' });
   if (o.showPlace && m.featured) s += placeLabel(m, L.big, W);
+
+  // the legend, between the globe and the names, with the real markers
+  s += legend(W / 2, L.legend, story ? 17 : 15);
 
   // 3. hero: the two names, then how much is still waiting in each other's worlds
   const title = o.showNames ? `${esc(na)} <tspan fill="${LOOK.pink}">&amp;</tspan> ${esc(nb)}` : esc(copy.ourWorld);
@@ -123,13 +110,47 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   return s + `</svg>`;
 }
 
-/** The featured star's name, beside the star, kept inside the canvas. */
-function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: number): string {
+/**
+ * The one label (v7, section 6): the featured "been together" star's name, beside it, in a spot that overlaps
+ * no marker and stays inside the globe. If no spot is clear, no label.
+ */
+export function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: number): string {
   const f = m.featured!;
-  const k = big.r / m.view.reach, p = m.project(f);
-  const x = W / 2 + (p.x - m.view.ox) * k, y = big.cy + (p.y - m.view.oy) * k;
-  const text = f.name.toUpperCase(), size = 20, tw = text.length * size * 0.74;
-  const right = x + 22 + tw < W - 30;
-  const lx = right ? x + 22 : x - 22 - tw;
-  return `<text x="${lx.toFixed(0)}" y="${(y + size * 0.35).toFixed(0)}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.14).toFixed(1)}" fill="${LOOK.cream}">${esc(text)}</text>`;
+  const k = big.r / m.view.reach;
+  const at = (p: { lat: number; lon: number }) => { const q = m.project(p); return { x: W / 2 + (q.x - m.view.ox) * k, y: big.cy + (q.y - m.view.oy) * k }; };
+  const { x, y } = at(f);
+  const text = f.name.toUpperCase(), size = 20, tw = text.length * size * 0.74, th = size;
+  const u = Math.max(big.r / 160, 1), clear = u * 6; // marker radius, glow included
+  const markers = m.dots.map(at);
+  const fits = (lx: number, ly: number) => {
+    const box = { x0: lx - 4, x1: lx + tw + 4, y0: ly - th, y1: ly + 6 };
+    const inside = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]]
+      .every(([px, py]) => Math.hypot(px - W / 2, py - big.cy) < big.r - 6);
+    const hitsMarker = markers.some(p => p.x + clear > box.x0 && p.x - clear < box.x1 && p.y + clear > box.y0 && p.y - clear < box.y1);
+    return inside && !hitsMarker;
+  };
+  const gap = clear + 6;
+  for (const [lx, ly] of [[x + gap, y + th * 0.35], [x - gap - tw, y + th * 0.35], [x - tw / 2, y - gap], [x - tw / 2, y + gap + th]] as [number, number][]) {
+    if (fits(lx, ly)) {
+      return `<text class="place-label" x="${lx.toFixed(0)}" y="${ly.toFixed(0)}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.14).toFixed(1)}" fill="${LOOK.cream}">${esc(text)}</text>`;
+    }
+  }
+  return '';
+}
+
+/** "★ BEEN TOGETHER · ◉ ONE OF YOU · ○ NEITHER YET", drawn with the real markers. */
+function legend(cx: number, y: number, size: number): string {
+  const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', copy.legendOne], ['neither', copy.legendNeither]];
+  const charW = size * 0.6 + size * 0.28, u = size / 7, markerW = u * 11, gapIn = size * 0.6, sep = size * 2.2;
+  const widths = items.map(([, t]) => markerW + gapIn + t.length * charW);
+  let x = cx - (widths.reduce((a, b) => a + b, 0) + sep * (items.length - 1)) / 2;
+  let out = `<g class="legend" opacity=".72">`;
+  items.forEach(([state, t], i) => {
+    out += markerSvg(state, { x: x + markerW / 2, y: y - size * 0.35 }, u);
+    out += `<text x="${(x + markerW + gapIn).toFixed(1)}" y="${y}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${(size * 0.28).toFixed(1)}" fill="${LOOK.cream}">${esc(t.toUpperCase())}</text>`;
+    x += widths[i];
+    if (i < items.length - 1) out += `<text x="${(x + sep / 2).toFixed(1)}" y="${y}" text-anchor="middle" font-family="Space Mono, monospace" font-size="${size}" fill="${LOOK.cream}">·</text>`;
+    x += sep;
+  });
+  return out + `</g>`;
 }

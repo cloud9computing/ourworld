@@ -94,7 +94,7 @@ const SETS: Record<Tier, Row[]> = {
   ],
   2: [ // 1–3 years
     [1, 'past', 'Where you were happiest as a kid', 'where {a} was happiest as a kid', 'childhoods'],
-    [1, 'past', 'The best trip you took without {p}', '{a}’s best trip without {p}', 'trips', { shared: 'The best trip you took without each other' }],
+    [1, 'past', 'The best trip you took without {p}', '{a}’s best trip', 'trips', { shared: 'The best trip you took without each other' }],
     FOOD,
     HOME_NOT_HOME,
     [2, 'us', 'Where something went hilariously wrong', 'where something went hilariously wrong', 'stories'],
@@ -108,9 +108,9 @@ const SETS: Record<Tier, Row[]> = {
   ],
   3: [ // 3–7 years
     FOOD,
-    [1, 'past', 'A place from your childhood {p} has never been to', '{a}’s childhood place {p} hasn’t seen', 'childhoods', { shared: 'A childhood place the other has never been to' }],
-    [1, 'past', 'The best trip you took without {p}', '{a}’s best trip without {p}', 'trips', { shared: 'The best trip you took without each other' }],
-    [1, 'past', 'A place you wish {p} had seen with you', 'where {a} wishes you’d been together', 'places', { shared: 'A place you wish the other had seen with you' }],
+    [1, 'past', 'A place from your childhood {p} has never been to', 'a place from {a}’s childhood', 'childhoods', { shared: 'A childhood place the other has never been to' }],
+    [1, 'past', 'The best trip you took without {p}', '{a}’s best trip', 'trips', { shared: 'The best trip you took without each other' }],
+    [1, 'past', 'A place you wish {p} had seen with you', 'the place {a} wants to share with {p}', 'places', { shared: 'A place you wish the other had seen with you' }],
     LAUGHED,
     SAW_HAPPIEST,
     [2, 'us', 'Where {p} surprised you', 'where {p} surprised {a}', 'surprises', { shared: 'Where you surprised each other', about: surprisedAbout }],
