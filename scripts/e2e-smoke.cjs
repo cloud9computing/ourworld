@@ -128,6 +128,7 @@ async function answerAll(page, cities, shots) {
   await ravi.getByRole('button', { name: 'Start the reveal' }).click();
   await ravi.getByRole('button', { name: 'Begin →' }).click();
   let q = 0, choice = 0;
+  const peeks = [];
   for (;;) {
     await ravi.waitForTimeout(300);
     const flips = ravi.locator('button.flip:not(:disabled):not(.shown)');
@@ -162,11 +163,19 @@ async function answerAll(page, cities, shots) {
     }
     if (await nextQ.isVisible()) {
       if (await nextQ.isDisabled()) throw new Error(`reveal step ${q} can't move on`);
-      await nextQ.click(); continue;
+      await nextQ.click();
+      // no answer may show, even for a moment, while the next question's cards come up:
+      // every card must already be face down (no turn under way)
+      const turning = await ravi.evaluate(() => [...document.querySelectorAll('.flip-inner')]
+        .map(e => getComputedStyle(e).transform).filter(t => t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)'));
+      if (turning.length) peeks.push(`after step ${q}: ${turning.length} card(s) still turned`);
+      continue;
     }
     await ravi.getByRole('button', { name: 'See your world →' }).click();
     break;
   }
+  if (peeks.length) throw new Error(`answers showed before a tap: ${peeks.join('; ')}`);
+  console.log('no answer showed before its card was tapped');
 
   // F13: final beat
   await ravi.getByRole('button', { name: 'See your poster' }).waitFor();
