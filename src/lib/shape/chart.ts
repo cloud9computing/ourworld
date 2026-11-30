@@ -143,7 +143,7 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
 
 /**
  * The three place markers (speclet v7): ★ been together (white star, pink glow), ◉ one of you (pink ring with a
- * solid dot), ○ neither yet (empty pink ring). `u` is the size unit. Rings on the large globe pulse on screen.
+ * solid white dot), ○ neither yet (empty pink ring). Rings knock out the shape's line behind them. `u` is the size unit. Rings on the large globe pulse on screen.
  */
 export function markerSvg(state: 'together' | 'one' | 'neither', q: XY, u: number,
   o: { pulse?: boolean; many?: boolean; glowFilter?: string } = {}): string {
@@ -152,9 +152,13 @@ export function markerSvg(state: 'together' | 'one' | 'neither', q: XY, u: numbe
     return `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 5.5)}" fill="${LOOK.pink}" fill-opacity=".35"${glow}/>` + star(q, u * 4.2, 'state-star');
   }
   const cls = o.pulse ? `explore-ring${o.many ? ' many' : ''}` : 'state-ring';
-  const sw = u * (o.many ? 0.75 : 1.05);
-  let s = `<circle class="${cls}" data-state="${state}" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 3.4)}" fill="none" stroke="${LOOK.pink}" stroke-width="${f1(sw)}"/>`;
-  if (state === 'one') s += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 1.4)}" fill="${LOOK.pink}"/>`;
+  const sw = u * (o.many ? 0.75 : 1.05), rr = u * 3.6;
+  // a knockout: a disc in the globe's background colour hides the shape's line inside the ring, so an empty
+  // ring reads as empty and a ring with a dot reads clearly, even where the line runs through the marker
+  let s = `<circle class="knockout" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(rr + sw * 0.9)}" fill="${LOOK.frameFill}"/>`;
+  s += `<circle class="${cls}" data-state="${state}" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(rr)}" fill="none" stroke="${LOOK.pink}" stroke-width="${f1(sw)}"/>`;
+  // one of you: a solid white dot, like the dot of a place someone has been
+  if (state === 'one') s += `<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 1.55)}" fill="#fff"/>`;
   return s;
 }
 

@@ -87,7 +87,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   // nothing left to explore: the number is the places they've been together
   s += serif(W / 2, L.share, String(exploring ? o.explore.count : m.counts.places), bigSize, LOOK.pink);
   s += mono(W / 2, L.of, exploring ? copy.toExplore : copy.exploredTogether, story ? 21 : 19, 'fill-opacity=".85"');
-  const stats = copy.placesTogether(m.counts.places, m.counts.countries);
+  const stats = copy.placesBetween(m.counts.places, m.counts.countries);
   s += `<text x="${W / 2}" y="${L.support}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${story ? 26 : 23}" fill="${LOOK.cream}" fill-opacity=".85">${esc(stats)}</text>`;
 
   // 4. the next place to explore, and whose world it comes from (left out when there's nothing left)

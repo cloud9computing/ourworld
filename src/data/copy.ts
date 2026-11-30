@@ -77,8 +77,9 @@ export const copy = {
   yourPlacesToExplore: 'Your places to explore',
   weWent: 'We went',
   posterCta: 'What’s waiting in yours?',
-  placesTogether: (places: number, countries: number) =>
-    `${places} ${places === 1 ? 'place' : 'places'} together · ${countries} ${countries === 1 ? 'country' : 'countries'}`,
+  /** Every place either of you has been (not only the ★ ones), so it doesn't read as the legend's "Been together". */
+  placesBetween: (places: number, countries: number) =>
+    `${places} ${places === 1 ? 'place' : 'places'} between you · ${countries} ${countries === 1 ? 'country' : 'countries'}`,
   exploredTogether: 'Every place, explored together',
   legendTogether: 'Been together',
   legendOne: 'One of you',

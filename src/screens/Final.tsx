@@ -34,7 +34,7 @@ export function Final({ a, b, land, continentOf, toExplore, states, onPoster }: 
         {toExplore > 0
           ? <><p className="final-share">{toExplore}</p><p className="meta">{copy.toExplore}</p></>
           : <><p className="final-share">{model.counts.places}</p><p className="meta">{copy.exploredTogether}</p></>}
-        <p className="hint">{copy.placesTogether(model.counts.places, model.counts.countries)}</p>
+        <p className="hint">{copy.placesBetween(model.counts.places, model.counts.countries)}</p>
       </div>
       <button className="primary final-cta" onClick={onPoster} disabled={phase !== 'done'}>See your poster</button>
     </main>
