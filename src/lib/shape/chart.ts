@@ -66,15 +66,10 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
     }
   }
   s += `<g clip-path="url(#${id}c)">`;
-  // graticule around the pole: rings every 15 degrees of latitude, meridians every 30
-  const pole = px({ x: 0, y: 0 });
-  for (let lat = 75; lat >= -30; lat -= 15) {
-    s += `<circle cx="${f1(pole.x)}" cy="${f1(pole.y)}" r="${f1(((90 - lat) / 90) * k)}" fill="none" stroke="${LOOK.cream}" stroke-opacity=".045"/>`;
-  }
   // faded land dots, drawn as a few paths of zero-length strokes (fast to draw and to export)
   const bands = landBands(o.land, at, cx, cy, r);
   // land samples are ~0.77 degrees apart; keep each dot about half that so they stay dots at any zoom
-  const spacingPx = (0.77 / 90) * k;
+  const spacingPx = (0.77 * Math.PI / 180) / m.lens.rhoMax * 0.9 * k * (1 + m.lens.k);
   const dotW = f1(Math.max(1, Math.min(r / 110, spacingPx * 0.62)));
   bands.forEach((path, i) => {
     if (path) s += `<path d="${path}" stroke="${LOOK.cream}" stroke-opacity="${(0.07 + i * 0.05).toFixed(3)}" stroke-width="${dotW}" stroke-linecap="round" fill="none"/>`;
@@ -120,7 +115,8 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
   const many = ringCount > MANY_TO_EXPLORE;
   const u = Math.max(w, 1); // never below 6 px across on the 1080 px poster
   for (const dot of dots) {
-    let q = at(dot);
+    // v8: markers sit at their nudged spot, the same relative spot on every globe
+    let q = dot.at ? px(dot.at) : at(dot);
     if (dot.state) {
       // a place beyond the frame (far south) sits on the frame edge, in its direction
       const dx = q.x - cx, dy = q.y - cy, dist = Math.hypot(dx, dy), max = r - u * 5;

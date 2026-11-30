@@ -120,7 +120,10 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
 export function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: number): string {
   const f = m.featured!;
   const k = big.r / m.view.reach;
-  const at = (p: { lat: number; lon: number }) => { const q = m.project(p); return { x: W / 2 + (q.x - m.view.ox) * k, y: big.cy + (q.y - m.view.oy) * k }; };
+  const at = (p: { lat: number; lon: number; at?: { x: number; y: number } }) => {
+    const q = p.at ?? m.project(p);
+    return { x: W / 2 + (q.x - m.view.ox) * k, y: big.cy + (q.y - m.view.oy) * k };
+  };
   const { x, y } = at(f);
   const text = f.name.toUpperCase(), size = 20, tw = text.length * size * 0.74, th = size;
   const u = Math.max(big.r / 160, 1), clear = u * 6; // marker radius, glow included

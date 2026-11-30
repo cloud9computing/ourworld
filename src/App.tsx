@@ -5,6 +5,7 @@ import { loadLand } from './lib/assets';
 import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
 import { exploreList, placeStates, togetherPlaces } from './lib/explore';
+import { centreOf } from './lib/shape/fit';
 import { ExploreGlobe } from './screens/ExploreGlobe';
 import { Explore } from './screens/Explore';
 import { buildWorld } from './lib/shape/world';
@@ -119,6 +120,8 @@ export function App() {
   const stateArgs = useMemo(() => (g && people ? { tier: g.tier, questions: g.questions, a: people[0], b: people[1], been: g.been ?? {}, went: g.went ?? [] } : null), [g, people]);
   const explore = useMemo(() => (stateArgs ? exploreList(stateArgs) : []), [stateArgs]);
   const states = useMemo(() => (stateArgs ? placeStates(stateArgs) : []), [stateArgs]);
+  // v8: the poster's centre point (from places someone has been), which the explore globe opens facing
+  const centre = useMemo(() => centreOf(states.filter(s => s.state !== 'neither').map(s => s.members[0])), [states]);
 
   const notices = notice ? <p className="notice" role="status" onClick={() => setNotice('')}>{notice}</p> : null;
 
@@ -250,7 +253,7 @@ export function App() {
       else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}
         toExplore={explore.filter(e => !e.went).length} states={states} onPoster={() => setView({ kind: 'poster' })} />;
       else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}
-        round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} onBack={() => setView({ kind: 'poster' })} />;
+        round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} centre={centre} onBack={() => setView({ kind: 'poster' })} />;
       else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
