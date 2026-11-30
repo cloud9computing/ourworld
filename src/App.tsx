@@ -4,7 +4,7 @@ import { loadIndex, type City, type CityIndex } from './lib/places/index';
 import { loadLand } from './lib/assets';
 import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
-import { exploreList } from './lib/explore';
+import { exploreList, placeStates } from './lib/explore';
 import { Explore } from './screens/Explore';
 import { buildWorld } from './lib/shape/world';
 import { clearGame, countGamePlayed, gamesPlayed, loadGame, myAnswers, randomHex, saveGame, withPartner, withShared, type Game } from './state/game';
@@ -105,7 +105,9 @@ export function App() {
   const myModel = useMemo(() => buildWorld(myPerson?.places ?? { name: '', visited: [], dreams: [] }), [myPerson]);
   const people = useMemo(() => (index && g ? bothPeople(index, g) : null), [index, g]);
   const continentOf = useCallback((cc: string) => index?.continentOf(cc) ?? '', [index]);
-  const explore = useMemo(() => (g && people ? exploreList({ tier: g.tier, questions: g.questions, a: people[0], b: people[1], been: g.been ?? {}, went: g.went ?? [] }) : []), [g, people]);
+  const stateArgs = useMemo(() => (g && people ? { tier: g.tier, questions: g.questions, a: people[0], b: people[1], been: g.been ?? {}, went: g.went ?? [] } : null), [g, people]);
+  const explore = useMemo(() => (stateArgs ? exploreList(stateArgs) : []), [stateArgs]);
+  const states = useMemo(() => (stateArgs ? placeStates(stateArgs) : []), [stateArgs]);
 
   const notices = notice ? <p className="notice" role="status" onClick={() => setNotice('')}>{notice}</p> : null;
 
@@ -224,12 +226,12 @@ export function App() {
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => update({ ...g, been: { ...g.been, [key]: together } })}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
       else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}
-        toExplore={explore.filter(e => !e.went).length} onPoster={() => setView({ kind: 'poster' })} />;
+        toExplore={explore.filter(e => !e.went).length} states={states} onPoster={() => setView({ kind: 'poster' })} />;
       else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'poster' })} />;
-      else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore}
+      else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
         onExplore={() => setView({ kind: 'explore' })}
         onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew}
         onClear={() => { clearGame(); setG(null); setView({ kind: 'home' }); }} />;

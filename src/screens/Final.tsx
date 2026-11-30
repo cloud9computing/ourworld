@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { copy } from '../data/copy';
 import { buildWorld } from '../lib/shape/world';
+import type { Place } from '../lib/shape/polygon';
 import { Chart } from '../components/Chart';
 import type { Person } from '../state/people';
 
 /** F13: dim, "This is your world", the two silver shapes slide together, then the pink shape draws itself. */
-export function Final({ a, b, land, continentOf, toExplore, onPoster }: {
-  a: Person; b: Person; land: ArrayLike<number>; continentOf: (cc: string) => string; toExplore: number; onPoster: () => void;
+export function Final({ a, b, land, continentOf, toExplore, states, onPoster }: {
+  a: Person; b: Person; land: ArrayLike<number>; continentOf: (cc: string) => string; toExplore: number;
+  states: { members: Place[]; state: 'together' | 'one' | 'neither' }[]; onPoster: () => void;
 }) {
-  const model = useMemo(() => buildWorld(a.places, b.places, continentOf), [a, b, continentOf]);
+  // the same places, states and shapes as the poster
+  const model = useMemo(() => buildWorld(a.places, b.places, { continentOf, states }), [a, b, continentOf, states]);
   const [phase, setPhase] = useState<'dim' | 'title' | 'merge' | 'draw' | 'done'>('dim');
   // the pink shape draws itself with a CSS animation (3 s), so the chart is only built once
   useEffect(() => {
@@ -31,7 +34,7 @@ export function Final({ a, b, land, continentOf, toExplore, onPoster }: {
         {toExplore > 0
           ? <><p className="final-share">{toExplore}</p><p className="meta">{copy.toExplore}</p></>
           : <><p className="final-share">{model.counts.places}</p><p className="meta">{copy.exploredTogether}</p></>}
-        <p className="hint">{copy.placesTogether(model.counts.places, model.counts.countries)}</p>
+        <p className="hint">{copy.placesBetween(model.counts.places, model.counts.countries)}</p>
       </div>
       <button className="primary final-cta" onClick={onPoster} disabled={phase !== 'done'}>See your poster</button>
     </main>

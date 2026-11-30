@@ -65,6 +65,10 @@ describe('question sets (question-sets-by-tenure.md)', () => {
     expect(promptFor(q, 3, 'Ravi')).toBe('Ask Ravi: what’s the one dish?');
   });
 
+  it('words every origin warmly, never as something missing (v7 section 7)', () => {
+    for (const q of BANK) expect(q.origin, q.text).not.toMatch(/without|hasn’t|haven’t|never|\bwish(es|ed)?\b|missed|instead of/i);
+  });
+
   it('fills origins with the right names', () => {
     expect(originText(byId.get(setFor(1)[0])!, 'Ravi', 'Tara')).toBe('where Ravi was happiest as a kid');
     expect(originText(byId.get(setFor(1)[10])!, 'Ravi', 'Tara')).toBe('the place Ravi wants to show Tara');
