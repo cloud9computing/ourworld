@@ -21,8 +21,10 @@ type Step =
 const IN_WORLD = new Set(['past', 'us', 'mine', 'show', 'backTo']);
 const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
-export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit }: {
+export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep }: {
   a: Person; b: Person; tier: Tier; round: number; questions: number[]; index: CityIndex; land: ArrayLike<number>;
+  /** The card to start on (after a reload), and a callback to remember each new one. */
+  initialStep?: number; onStep?: (step: number) => void;
   been: Record<string, boolean>; went: number[]; onBeen: (key: string, together: boolean) => void;
   onFinal: () => void; onExit: () => void;
 }) {
@@ -47,7 +49,7 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     return out;
   }, [qs, a, b]);
 
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(() => Math.max(0, Math.min(initialStep, steps.length - 1)));
   const [flipped, setFlipped] = useState(0);
   const [merged, setMerged] = useState(false);
   const step = steps[n];
@@ -87,7 +89,7 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   }, [steps, n, flipped, a, b]);
 
   // reset the cards in the same update that changes the question, so no answer ever shows face up early
-  const go = (to: number) => { setFlipped(0); setMerged(false); setN(to); };
+  const go = (to: number) => { setFlipped(0); setMerged(false); setN(to); onStep?.(to); };
   const next = () => (n < steps.length - 1 ? go(n + 1) : onFinal());
   const back = () => (n > 0 ? go(n - 1) : onExit());
 

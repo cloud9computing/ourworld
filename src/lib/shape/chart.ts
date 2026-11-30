@@ -21,8 +21,13 @@ export type ChartOptions = {
   mode: ChartMode;
   /** Defaults to the model's own view; the poster passes the combined view to all three charts. */
   view?: View;
-  /** 0..1 of the outline drawn (reveal animation). */
+  /** 0..1 of the outline drawn. */
   progress?: number;
+  /**
+   * Draw the outline in with a CSS animation (the final beat). The SVG is built once and the browser animates
+   * the stroke: rebuilding the chart every frame was heavy enough to make phones reload the page.
+   */
+  drawIn?: boolean;
   dreams?: boolean;
   ticks?: boolean;
   /** Id of a place to pulse (the newest answer). */
@@ -85,7 +90,7 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
     if (path) s += `<path d="${path}" stroke="${LOOK.cream}" stroke-opacity="${(0.07 + i * 0.05).toFixed(3)}" stroke-width="${dotW}" stroke-linecap="round" fill="none"/>`;
   });
   if (together && d && shape.kind === 'loop' && (o.progress ?? 1) >= 1) {
-    s += `<g clip-path="url(#${id}p)">`;
+    s += `<g clip-path="url(#${id}p)"${o.drawIn ? ' class="fill-in"' : ''}>`;
     bands.forEach((path, i) => { if (path) s += `<path d="${path}" stroke="${LOOK.pink}" stroke-opacity="${(0.06 + i * 0.045).toFixed(3)}" stroke-width="${dotW}" stroke-linecap="round" fill="none"/>`; });
     s += `</g>`;
   }
@@ -99,8 +104,15 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
   // the shape
   if (d) {
     const full = (o.progress ?? 1) >= 1;
-    if (together) s += `<path d="${d}" fill="none" stroke="${LOOK.pink}" stroke-width="${f1(w * 5)}" stroke-opacity=".55" filter="url(#${id}g)"/>`;
-    s += `<path d="${d}" fill="${col}" fill-opacity="${full && shape.kind === 'loop' ? (together ? '.09' : '.05') : '0'}" stroke="${col}" stroke-width="${f1(w * (together ? 1.6 : 1.15))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const draw = o.drawIn ? ` class="draw-in" pathLength="1" stroke-dasharray="1"` : '';
+    if (together) s += `<path${draw} d="${d}" fill="none" stroke="${LOOK.pink}" stroke-width="${f1(w * 5)}" stroke-opacity=".55" filter="url(#${id}g)"/>`;
+    if (o.drawIn && shape.kind === 'loop') {
+      // the fill fades in once the outline has drawn itself
+      s += `<path class="fill-in" d="${d}" fill="${col}" fill-opacity="${together ? '.09' : '.05'}" stroke="none"/>`;
+      s += `<path${draw} d="${d}" fill="none" stroke="${col}" stroke-width="${f1(w * (together ? 1.6 : 1.15))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    } else {
+      s += `<path d="${d}" fill="${col}" fill-opacity="${full && shape.kind === 'loop' ? (together ? '.09' : '.05') : '0'}" stroke="${col}" stroke-width="${f1(w * (together ? 1.6 : 1.15))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
   }
 
   // dreams: a dotted line out from the nearest place and a dashed ring
