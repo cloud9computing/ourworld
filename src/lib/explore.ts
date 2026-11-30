@@ -33,6 +33,11 @@ export type ExploreEntry = {
   group: 1 | 2 | 3;
   /** Ticked off as "We went": kept in the list (so it can be undone) but no longer counted. */
   went: boolean;
+  /** The question that produced it, and who to ask about it (the person who named it, or "each other"). */
+  questionId?: number;
+  ask: string;
+  /** A dream both partners named: drawn a little larger on the explore globe, and double weight in Spin (v6). */
+  bothDream: boolean;
 };
 
 const near = (a: { id: number; lat: number; lon: number }, b: { id: number; lat: number; lon: number }) =>
@@ -62,7 +67,8 @@ export function alreadyShared(place: City, other: Person, questions: BankQuestio
   return nearAny(place, namedBy(other, questions));
 }
 
-type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean };
+type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean;
+  questionId?: number; ask: string; bothDream: boolean };
 
 export type StateArgs = { tier: Tier; questions: number[]; a: Person; b: Person; been: Record<string, boolean>; went: number[] };
 
@@ -107,6 +113,7 @@ function sources(args: StateArgs): Source[] {
         origin: sharedDream ? 'you both dream of it' : origin,
         posterOrigin: sharedDream ? 'where you both want to go' : origin,
         group: sharedDream && state === 'neither' ? 1 : state === 'one' ? 2 : 3,
+        questionId: q.id, ask: sharedDream ? 'each other' : owner.name, bothDream: sharedDream,
       });
     }
   });
@@ -118,7 +125,7 @@ function sources(args: StateArgs): Source[] {
       let state: PlaceState = justMet ? (nearAny(place, namedBy(other, qs)) ? 'together' : 'one') : 'together';
       if (went.has(place.id)) state = 'together';
       const origin = `a place ${owner.name} loves`;
-      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2 });
+      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2, ask: owner.name, bothDream: false });
     }
   }
   return out;
@@ -160,6 +167,7 @@ export function exploreList(args: StateArgs): ExploreEntry[] {
     .sort((x, y) => x.group - y.group || x.order - y.order)
     .map(m => ({
       place: m.place, state: m.state as 'one' | 'neither', origin: m.origin, posterOrigin: m.posterOrigin, group: m.group,
+      questionId: m.questionId, ask: m.ask, bothDream: m.bothDream,
       went: m.members.some(p => went.has(p.id)),
     }));
 }
@@ -167,3 +175,30 @@ export function exploreList(args: StateArgs): ExploreEntry[] {
 /** How many places are still to explore: everything not ticked off. */
 export const exploreCount = (list: ExploreEntry[]) => list.filter(e => !e.went).length;
 export const nextToExplore = (list: ExploreEntry[]) => list.find(e => !e.went);
+
+/** Places the couple has been together (★), for "2,100 km from Goa" on the place card. */
+export function togetherPlaces(args: StateArgs): City[] {
+  return placeStates(args).filter(m => m.state === 'together').map(m => m.place);
+}
+
+/** "2,100 km from Goa": distance to the nearest place they've been together, or null if there's none. */
+export function distanceLine(place: { lat: number; lon: number; id: number }, together: City[]): { km: number; from: City } | null {
+  let best: { km: number; from: City } | null = null;
+  for (const t of together) {
+    if (t.id === place.id) continue;
+    const km = distanceKm(place, t);
+    if (!best || km < best.km) best = { km, from: t };
+  }
+  return best;
+}
+
+/**
+ * Spin (v6): pick evenly at random from the places to explore, with double weight for a dream both partners
+ * named. `random` is a number in [0, 1).
+ */
+export function spinPick<T extends { bothDream: boolean }>(places: T[], random: number): T {
+  const weights = places.map(p => (p.bothDream ? 2 : 1));
+  let r = random * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < places.length; i++) { r -= weights[i]; if (r < 0) return places[i]; }
+  return places[places.length - 1];
+}

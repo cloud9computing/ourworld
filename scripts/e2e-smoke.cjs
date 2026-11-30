@@ -17,7 +17,7 @@ const RAVI = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
 const TARA = ['Cochin', 'Melbourne', 'Barcelona', 'Wayanad', 'Goa', 'Vienna', 'Langkawi', 'Bali', 'Istanbul', 'Reykjavik', 'Sydney', 'Lima'];
 
 async function newPhone(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 1) });
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
   page.on('dialog', d => d.accept());
@@ -121,7 +121,6 @@ async function answerAll(page, cities, shots) {
   await ravi.getByRole('button', { name: 'Use this link' }).click();
   await ravi.getByRole('button', { name: 'Start the reveal' }).waitFor();
   await tara.goto('about:blank'); await tara.goto(raviCode);
-  await tara.getByRole('button', { name: 'Continue our game' }).click().catch(() => {});
   await tara.getByRole('button', { name: 'Start the reveal' }).waitFor();
 
   // F9–F12: the reveal on Ravi's phone
@@ -182,7 +181,7 @@ async function answerAll(page, cities, shots) {
   await ravi.waitForFunction(() => !document.querySelector('.final-cta')?.hasAttribute('disabled'), null, { timeout: 15000 });
   await shot(ravi, '10-final.png');
   await ravi.getByRole('button', { name: 'See your poster' }).click();
-  await ravi.locator('.poster-preview > svg').waitFor();
+  await ravi.locator('.poster-preview svg').waitFor();
   await shot(ravi, '11-poster-screen.png', true);
 
   // F15: export both formats
@@ -193,6 +192,54 @@ async function answerAll(page, cities, shots) {
     await dl.saveAs(path.join(OUT, file));
     console.log(`${file} ready in ${Date.now() - t0} ms`);
   }
+
+  // v6: the explore globe, from the poster's number
+  const heroCount = Number((await ravi.locator('.hero-tap').getAttribute('aria-label')).match(/^\d+/)[0]);
+  await ravi.locator('.hero-tap').click();
+  await ravi.locator('canvas.globe').waitFor();
+  const pinCount = await ravi.locator('.globe-pin').count();
+  if (pinCount !== heroCount) throw new Error(`globe shows ${pinCount} rings, poster says ${heroCount}`);
+  const states = await ravi.locator('.globe-pin').evaluateAll(b => b.map(x => x.dataset.state));
+  console.log(`explore globe: ${pinCount} rings (${states.filter(s => s === 'one').length} ◉, ${states.filter(s => s === 'neither').length} ○), matches the poster`);
+  await ravi.waitForTimeout(1500);
+  await shot(ravi, '14-globe.png');
+  await ravi.locator('.globe-pin').first().dispatchEvent('click');
+  await ravi.locator('.eg-card').waitFor();
+  await ravi.waitForTimeout(900);
+  const cardText = async () => (await ravi.locator('.eg-card').innerText()).replace(/\n+/g, ' | ');
+  console.log('card:', await cardText());
+  for (const sel of ['.eg-name', '.eg-origin', '.prompt']) if (!(await ravi.locator(`.eg-card ${sel}`).textContent())) throw new Error(`card is missing ${sel}`);
+  await shot(ravi, '15-card.png');
+  const first = await ravi.locator('.eg-name').textContent();
+  await ravi.getByRole('button', { name: 'Next place' }).click();
+  const second = await ravi.locator('.eg-name').textContent();
+  await ravi.getByRole('button', { name: 'Previous place' }).click();
+  if ((await ravi.locator('.eg-name').textContent()) !== first) throw new Error('Previous did not go back');
+  console.log(`next/previous: ${first} -> ${second} -> ${first}`);
+  await ravi.getByRole('button', { name: 'Close' }).click();
+  const t0 = Date.now();
+  await ravi.getByRole('button', { name: 'Let luck pick our next place' }).click();
+  await ravi.getByText('Luck says:').waitFor({ timeout: 8000 });
+  console.log(`spin landed after ${Date.now() - t0} ms on ${await ravi.locator('.eg-name').textContent()}`);
+  await ravi.waitForTimeout(600);
+  await shot(ravi, '16-spin.png');
+  const [nextDl] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Share' }).click()]);
+  await nextDl.saveAs(path.join(OUT, 'next-stop.png'));
+  console.log('next stop image saved');
+  await ravi.getByRole('button', { name: 'Spin again' }).click();
+  await ravi.getByText('Luck says:').waitFor({ timeout: 8000 });
+  // frame rate while idle-spinning with the rings
+  const fps = await ravi.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }));
+  console.log(`globe frame rate: ${fps} fps`);
+  const cdp = await ravi.context().newCDPSession(ravi);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const slowFps = await ravi.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else r(Math.round(n / 3)); }; requestAnimationFrame(f); }));
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  console.log(`globe frame rate with the CPU slowed 4x: ${slowFps} fps`);
+  if (slowFps < 30) throw new Error('globe drops below 30 fps');
+  await ravi.getByRole('button', { name: 'Back to the poster' }).click();
+  await ravi.locator('.poster-preview svg').waitFor();
+  console.log('back on the poster');
 
   // R4: places to explore, ticking one off
   await ravi.getByRole('button', { name: /Your places to explore \(\d+\)/ }).click();
@@ -219,7 +266,7 @@ async function answerAll(page, cities, shots) {
 
   // F17: the finished game is kept, and a reload goes straight back to the poster
   await ravi.goto(BASE);
-  await ravi.locator('.poster-preview > svg').waitFor({ timeout: 10000 });
+  await ravi.locator('.poster-preview svg').waitFor({ timeout: 10000 });
   console.log('reload after finishing: back on the poster');
 
   await browser.close();

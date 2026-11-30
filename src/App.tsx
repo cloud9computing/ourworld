@@ -4,7 +4,8 @@ import { loadIndex, type City, type CityIndex } from './lib/places/index';
 import { loadLand } from './lib/assets';
 import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
-import { exploreList, placeStates } from './lib/explore';
+import { exploreList, placeStates, togetherPlaces } from './lib/explore';
+import { ExploreGlobe } from './screens/ExploreGlobe';
 import { Explore } from './screens/Explore';
 import { buildWorld } from './lib/shape/world';
 import { clearGame, countGamePlayed, gamesPlayed, loadGame, myAnswers, randomHex, saveGame, withPartner, withShared, type Game } from './state/game';
@@ -27,7 +28,7 @@ type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
   | { kind: 'q'; i: number } | { kind: 'chapter'; act: Act; i: number } | { kind: 'list'; which: 'together' | 'lived' }
   | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' } | { kind: 'final' } | { kind: 'poster' }
-  | { kind: 'explore' } | { kind: 'scanShared' };
+  | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'globe'; showNames: boolean };
 
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
 function resume(g: Game): View {
@@ -220,6 +221,7 @@ export function App() {
     case 'final':
     case 'poster':
     case 'explore':
+    case 'globe':
       if (!people || !land || !index) { page = <main className="screen"><p className="hint">Getting your worlds ready…</p></main>; break; }
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
@@ -227,12 +229,14 @@ export function App() {
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
       else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}
         toExplore={explore.filter(e => !e.went).length} states={states} onPoster={() => setView({ kind: 'poster' })} />;
+      else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}
+        round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} onBack={() => setView({ kind: 'poster' })} />;
       else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'poster' })} />;
       else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
-        onExplore={() => setView({ kind: 'explore' })}
+        onExplore={() => setView({ kind: 'explore' })} onGlobe={showNames => setView({ kind: 'globe', showNames })}
         onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew}
         onClear={() => { clearGame(); setG(null); setView({ kind: 'home' }); }} />;
       break;
