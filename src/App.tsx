@@ -32,6 +32,7 @@ type View =
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
 function resume(g: Game): View {
   if (g.revealDone) return { kind: 'poster' };
+  if (g.partner && g.revealStep !== undefined) return { kind: 'reveal' };
   if (g.sealedAt) return { kind: 'sealed' };
   if (g.role === 0 && !g.started) return { kind: 'invite' };
   const i = g.questions.findIndex(q => !g.answers[q]);
@@ -44,7 +45,11 @@ function resume(g: Game): View {
 
 export function App() {
   const [g, setG] = useState<Game | null>(() => loadGame());
-  const [view, setView] = useState<View>({ kind: 'home' });
+  // a reload (or a phone dropping the tab) picks up the game where it was, rather than the landing page
+  const [view, setView] = useState<View>(() => {
+    const saved = loadGame();
+    return saved && !location.hash ? resume(saved) : { kind: 'home' };
+  });
   const [index, setIndex] = useState<CityIndex | null>(null);
   const [land, setLand] = useState<number[] | null>(null);
   const [notice, setNotice] = useState('');
@@ -215,6 +220,7 @@ export function App() {
     case 'explore':
       if (!people || !land || !index) { page = <main className="screen"><p className="hint">Getting your worlds ready…</p></main>; break; }
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
+        initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => update({ ...g, been: { ...g.been, [key]: together } })}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'final' }); }} />;
       else if (view.kind === 'final') page = <Final a={people[0]} b={people[1]} land={land} continentOf={continentOf}

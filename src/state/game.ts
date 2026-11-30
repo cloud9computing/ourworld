@@ -22,6 +22,8 @@ export type Game = {
   sealedAt?: number;
   partner?: { answers: Record<number, Answer>; together: number[]; lived: number[] };
   revealDone?: boolean;
+  /** The reveal card they're on, so a reload carries on from there. */
+  revealStep?: number;
   /** "Been there together?" for Act 1 places, keyed "<question id>:<role of the person who named it>". */
   been?: Record<string, boolean>;
   /** Places to explore ticked off as "We went". */

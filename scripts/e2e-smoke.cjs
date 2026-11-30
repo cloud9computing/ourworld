@@ -146,6 +146,20 @@ async function answerAll(page, cities, shots) {
     if (same && !fs.existsSync(path.join(OUT, '09-reveal-same.png'))) await shot(ravi, '09-reveal-same.png');
     if (await ravi.locator('.more').count()) { await ravi.waitForTimeout(1200); await shot(ravi, '09b-and-more.png'); }
     const nextQ = ravi.getByRole('button', { name: 'Next →' });
+    if (q === 6) {
+      // a reload in the middle of the reveal carries on from the same card
+      const before = await ravi.locator('.reveal-body .eyebrow, .reveal-body .verdict').first().textContent();
+      await ravi.reload();
+      await ravi.locator('.reveal-body').waitFor();
+      const after = await ravi.locator('.reveal-body .eyebrow, .reveal-body .verdict').first().textContent();
+      console.log(`reload mid-reveal: "${before}" -> "${after}"`);
+      if (before !== after) throw new Error('a reload restarted the reveal');
+      const flipsAgain = ravi.locator('button.flip:not(:disabled):not(.shown)');
+      while (await flipsAgain.count()) { await flipsAgain.first().click(); await ravi.waitForTimeout(700); }
+      const ny = ravi.getByRole('button', { name: 'Not yet' });
+      if (await ny.isVisible().catch(() => false)) await ny.click();
+      await ravi.waitForTimeout(900);
+    }
     if (await nextQ.isVisible()) {
       if (await nextQ.isDisabled()) throw new Error(`reveal step ${q} can't move on`);
       await nextQ.click(); continue;
@@ -194,9 +208,10 @@ async function answerAll(page, cities, shots) {
   await viewer.waitForTimeout(1500);
   await shot(viewer, '13-share-landing.png');
 
-  // F17: the finished game is kept
+  // F17: the finished game is kept, and a reload goes straight back to the poster
   await ravi.goto(BASE);
-  console.log('landing after finishing:', await ravi.getByRole('button', { name: 'See our poster' }).isVisible());
+  await ravi.locator('.poster-preview > svg').waitFor({ timeout: 10000 });
+  console.log('reload after finishing: back on the poster');
 
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');
