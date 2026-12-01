@@ -332,3 +332,75 @@ button.outline:active { border-color: var(--pink); }
 .poster-preview.in-app { margin: auto -20px; width: calc(100% + 40px); max-width: none; }
 .screen.poster .poster-actions { margin-top: 4px; }
 .screen.poster .foot-links { margin-top: 0; }
+
+/* speclet v12: "This is our world" */
+.screen.world { gap: 10px; padding-top: calc(14px + env(safe-area-inset-top)); }
+.w-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.w-title { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 30px; line-height: 1.1; margin: 0; }
+.w-share { width: 42px; height: 42px; border-radius: 50%; border: 1px solid #4a4058; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; flex: none; }
+.w-stage { position: relative; flex: 1 1 auto; min-height: 300px; display: flex; }
+.w-globe { position: relative; flex: 1; display: flex; transition: opacity .6s; }
+.w-globe .globe-wrap { flex: 1; min-height: 300px; }
+.w-legend { margin-top: 2px; flex-wrap: wrap; gap: 10px 16px; }
+.w-card { display: grid; justify-items: center; gap: 6px; border: 1px solid rgba(255, 46, 126, .35); background: rgba(255, 46, 126, .05); border-radius: 22px; padding: 16px 16px 14px; transition: border-color .6s, background .6s; }
+.w-number { font-family: var(--serif); font-style: italic; font-size: 64px; line-height: 1; color: var(--pink); text-shadow: 0 0 22px rgba(255, 46, 126, .55); }
+.w-caption { font-family: var(--mono); font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--ink); }
+.w-next { font-family: var(--serif); font-style: italic; font-size: 22px; margin: 4px 0 0; }
+.w-card .primary { width: 100%; margin-top: 8px; transition: opacity .6s; }
+.w-place { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.screen.world .foot-links { justify-content: center; gap: 22px; }
+/* the opening (section 3): dim, the title, the merge, the tour, then the rest */
+.w-title-big { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 5; }
+.w-title-big .display { font-size: clamp(38px, 11vw, 56px); opacity: 0; }
+.world.ph-title .w-title-big .display { animation: wTitle 1.6s ease-in-out forwards; }
+@keyframes wTitle { 0% { opacity: 0; transform: none; } 45%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-36vh) scale(.6); } }
+.world.ph-dim .w-head, .world.ph-title .w-head { opacity: 0; }
+.world.ph-merge .w-head { animation: fadeIn .5s ease-out both; }
+.world.ph-dim .w-globe, .world.ph-title .w-globe { opacity: 0; }
+.world.ph-merge .w-globe { opacity: 0; animation: fadeIn .6s ease-out 1s forwards; }
+.w-merge { position: absolute; inset: 0; pointer-events: none; }
+.w-merge .chart { position: absolute; top: 50%; width: 34%; margin-top: -17%; opacity: 0; }
+.w-merge-a { left: 8%; } .w-merge-b { right: 8%; }
+.world.ph-merge .w-merge-a { animation: mergeA 1.6s ease-in-out forwards; }
+.world.ph-merge .w-merge-b { animation: mergeB 1.6s ease-in-out forwards; }
+@keyframes mergeA { 0% { opacity: 0; transform: none; } 25% { opacity: 1; transform: none; } 80% { opacity: .8; transform: translateX(62%) scale(1.6); } 100% { opacity: 0; transform: translateX(62%) scale(2); } }
+@keyframes mergeB { 0% { opacity: 0; transform: none; } 25% { opacity: 1; transform: none; } 80% { opacity: .8; transform: translateX(-62%) scale(1.6); } 100% { opacity: 0; transform: translateX(-62%) scale(2); } }
+.world:is(.ph-dim, .ph-title, .ph-merge) .w-legend, .world:is(.ph-dim, .ph-title, .ph-merge) .w-card,
+.world:is(.ph-dim, .ph-title, .ph-merge, .ph-tour) .foot-links { opacity: 0; }
+/* during the tour the number counts up on its own; the card, legend and button fade in as the globe settles */
+.world.ph-tour .w-card { border-color: transparent; background: transparent; }
+.world.ph-tour .w-card .primary, .world.ph-tour .w-legend { opacity: 0; }
+.world.ph-settle .w-legend, .world.ph-settle .foot-links { animation: fadeIn .8s ease-out both; }
+.world.ph-short { animation: fadeIn 1s ease-out both; }
+.world:not(.ph-done) { cursor: pointer; }
+
+/* speclet v12: secret picks and their reveal */
+.screen.picks { gap: 12px; }
+.picks .push { margin-top: auto; }
+.pick-top { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; }
+.pick-who { color: var(--pink); }
+.pick-away { color: var(--muted); }
+.pick-globe { display: flex; height: 34vh; min-height: 200px; }
+.pick-globe .globe-wrap { flex: 1; }
+.pick-globe.big { height: 46vh; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 32vh; overflow-y: auto; }
+.pick-row { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; background: rgba(244, 240, 232, .03); border: 1px solid rgba(244, 240, 232, .12); border-radius: 14px; padding: 10px 14px; color: var(--ink); cursor: pointer; }
+.pick-row.on { border-color: var(--pink); background: rgba(255, 46, 126, .08); }
+.pick-row .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--pink); flex: none; display: grid; place-items: center; }
+.pick-row.on .radio::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--pink); }
+.pick-text { display: grid; gap: 2px; }
+.pick-place { font-family: var(--serif); font-style: italic; font-size: 22px; }
+.pick-country { font-size: 12px; color: var(--muted); }
+.pick-origin { font-size: 12px; color: #a59fb0; }
+.handover { justify-content: space-between; }
+.hand-body { display: grid; justify-items: center; gap: 10px; margin-top: 26vh; }
+.tick { width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--pink); color: var(--pink); display: grid; place-items: center; font-size: 26px; }
+.pick-col { display: grid; gap: 8px; justify-items: center; }
+.pick-col .card { width: 100%; aspect-ratio: 162 / 232; }
+.go-with { text-decoration: underline; font-size: 14px; }
+.sub.dim { color: var(--muted); }
+/* the globe in a square stage, the legend on one line right under it, the card next */
+.w-stage { flex: none; aspect-ratio: 1; min-height: 0; width: 100%; }
+.w-legend { font-size: 9px; letter-spacing: .14em; gap: 12px; flex-wrap: nowrap; white-space: nowrap; }
+.w-legend svg { width: 13px; height: 13px; }
+.screen.world .foot-links { margin-top: auto; }

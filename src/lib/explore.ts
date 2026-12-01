@@ -11,6 +11,7 @@
 // The most explored state wins, and places within 50 km merge, taking the most explored state.
 // The places to explore (the hero number, and the rings on the large globe) are the ◉ and ○ places.
 import { copy } from '../data/copy';
+import type { Decision } from './picks';
 import { byId, JUST_MET, originText, type BankQuestion, type Tier } from '../data/bank';
 import { distanceKm } from './shape/geo';
 import { MERGE_KM } from './shape/polygon';
@@ -88,7 +89,8 @@ function sources(args: StateArgs): Source[] {
       const place = owner.answers[q.id];
       if (!place) continue;
       const order = qi * 2 + owner.role;
-      const origin = originText(q, owner.name, other.name);
+      // v12: one voice, the couple's: "where you laughed hardest" reads "where we laughed hardest"
+      const origin = weVoice(originText(q, owner.name, other.name));
       const ownVisits = owner === a ? visA : visB, otherVisits = owner === a ? visB : visA;
       let state: PlaceState;
       if (q.kind === 'us' || q.kind === 'backTo') {
@@ -111,8 +113,8 @@ function sources(args: StateArgs): Source[] {
       const sharedDream = dream && nearAny(place, qs.filter(x => x.kind === 'dream').map(x => other.answers[x.id]).filter((c): c is City => !!c));
       out.push({
         place, state, isDream: dream, order,
-        origin: sharedDream ? 'you both dream of it' : origin,
-        posterOrigin: sharedDream ? 'where you both want to go' : origin,
+        origin: sharedDream ? 'we both dream of it' : origin,
+        posterOrigin: sharedDream ? 'where we both want to go' : origin,
         group: sharedDream && state === 'neither' ? 1 : state === 'one' ? 2 : 3,
         questionId: q.id, ask: sharedDream ? 'each other' : owner.name, bothDream: sharedDream,
       });
@@ -193,16 +195,6 @@ export function distanceLine(place: { lat: number; lon: number; id: number }, to
   return best;
 }
 
-/**
- * Spin (v6): pick evenly at random from the places to explore, with double weight for a dream both partners
- * named. `random` is a number in [0, 1).
- */
-export function spinPick<T extends { bothDream: boolean }>(places: T[], random: number): T {
-  const weights = places.map(p => (p.bothDream ? 2 : 1));
-  let r = random * weights.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < places.length; i++) { r -= weights[i]; if (r < 0) return places[i]; }
-  return places[places.length - 1];
-}
 
 /**
  * An origin phrase in the couple's own voice, for shared images (v10 section 1): "where you laughed hardest" →
@@ -217,17 +209,24 @@ export function weVoice(origin: string): string {
 }
 
 /**
- * The poster's highlight line (v10 section 5), in the couple's voice, the same on the image and the screen.
- * After a spin this session: "Next stop: Bali". Before: the first dream you both named, or else the first place in
- * the explore list with where it came from. Place names hidden: "We have places waiting". Nothing left: no line.
+ * The poster's highlight line (v12 section 7). Once the couple has decided where to go first: "Next stop: Kyoto ·
+ * we both picked it" (or "· we chose it together", "· the globe decided"). Before: the first dream both named, or
+ * the first place in the explore list with where it came from. Place names hidden: "We have places waiting".
+ * Nothing left to explore: no line.
  */
-export function highlightLine(entries: ExploreEntry[], o: { showPlace: boolean; nextStop?: string }): string | undefined {
+export function highlightLine(entries: ExploreEntry[], o: { showPlace: boolean; decision?: Decision }): string | undefined {
   const open = entries.filter(e => !e.went);
-  if (!open.length) return undefined;
+  if (!open.length && !o.decision) return undefined;
   if (!o.showPlace) return copy.placesWaiting;
-  if (o.nextStop) return copy.nextStopLine(o.nextStop);
+  if (o.decision) {
+    const name = o.decision.place.name;
+    return o.decision.how === 'same' ? copy.nextStopSame(name) : o.decision.how === 'globe' ? copy.nextStopGlobe(name) : copy.nextStopChosen(name);
+  }
   const dream = open.find(e => e.bothDream);
   if (dream) return copy.bothDream(dream.place.name);
   const first = open[0];
   return copy.waitingFor(first.place.name, weVoice(first.origin));
 }
+
+/** Capitalise the first letter: "we both dream of it" → "We both dream of it". */
+export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

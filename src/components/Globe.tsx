@@ -8,7 +8,12 @@ import { nudge } from '../lib/shape/fit';
 /** Rings closer than this on screen (px) are nudged apart. */
 const RING_SEP = 24;
 
-export type GlobePin = { id: number; lat: number; lon: number; name: string; big: boolean; one?: boolean };
+export type GlobePin = {
+  id: number; lat: number; lon: number; name: string; big: boolean; one?: boolean;
+  /** v12: every place shows its state marker: ★ been together, ◉ to show each other, ○ someday. */
+  state?: 'together' | 'one' | 'neither';
+};
+const stateOf = (p: GlobePin) => p.state ?? (p.one ? 'one' : 'neither');
 export type GlobeHandle = {
   /** Turn the globe to centre a place. */
   flyTo: (id: number, ms?: number) => Promise<void>;
@@ -16,6 +21,13 @@ export type GlobeHandle = {
   spinTo: (id: number) => Promise<void>;
   /** A burst on a ring (the match celebration). */
   burst: (id: number) => void;
+  /**
+   * v12 opening: the globe turns once, slowly; each marker lights up as it comes round into view (onLit), then the
+   * globe settles facing the couple's world, fitted to every marker.
+   */
+  tour: (ms: number, onLit: (id: number) => void) => Promise<void>;
+  /** Skip straight to the settled view, every marker lit. */
+  settle: () => void;
 };
 
 const D = Math.PI / 180;
@@ -61,13 +73,17 @@ export const Globe = forwardRef<GlobeHandle, {
   onPick: (id: number) => void; onTapEmpty: () => void; label: string;
   /** v8: open facing the poster's centre point, zoomed so every ring fits (no lens on the 3D globe). */
   centre?: { lat: number; lon: number };
-}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre }, ref) {
+  /** 'tilt' (default): ease in from above. 'tour': wait, markers hidden, for tour() or settle(). 'still': no intro, no idle spin. */
+  intro?: 'tilt' | 'tour' | 'still';
+}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt' }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
   const view = useRef({ lat: 89 * D, lon: 0, zoom: 1.15, vLon: 0, vLat: 0, idle: true, opacity: 1 });
   const anim = useRef<((t: number) => boolean) | null>(null);
   const bursts = useRef<{ id: number; t0: number }[]>([]);
   const placed = useRef(new Map<number, { x: number; y: number }>());
+  // during the opening tour, only markers already lit are drawn
+  const lit = useRef<Set<number> | null>(intro === 'tour' ? new Set() : null);
   const props = useRef({ pins, selected, onPick, onTapEmpty });
   props.current = { pins, selected, onPick, onTapEmpty };
 
@@ -164,18 +180,34 @@ export const Globe = forwardRef<GlobeHandle, {
       const pulse = (now / 1000) % 2.4 / 2.4;
       const sel = props.current.selected;
       // overlapping rings are nudged apart on screen, as on the poster (v8 section 3)
-      const shown = props.current.pins.map(pin => ({ pin, q: p(...vecOf(pin.lat, pin.lon)) })).filter(x => x.q[2] > 0);
+      const shown = props.current.pins.filter(pin => !lit.current || lit.current.has(pin.id))
+        .map(pin => ({ pin, q: p(...vecOf(pin.lat, pin.lon)) })).filter(x => x.q[2] > 0);
       const at = nudge(shown.map(x => ({ x: cx + x.q[0] * R, y: cy + x.q[1] * R })), RING_SEP, 30);
       placed.current = new Map(shown.map((x, i) => [x.pin.id, at[i]]));
       for (const [i, { pin, q }] of shown.entries()) {
         const d = q[2], px = at[i].x, py = at[i].y;
         const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel ? 1.35 : 1);
         const s = 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
+        if (pin.id === sel) {
+          // the selected place: two soft rings around it
+          ctx.globalAlpha = v.opacity * 0.35; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 1;
+          for (const k of [2.1, 3.1]) { ctx.beginPath(); ctx.arc(px, py, base * k * s, 0, Math.PI * 2); ctx.stroke(); }
+        }
+        if (stateOf(pin) === 'together') {
+          // ★ been together: a white four-point star with a pink glow
+          ctx.globalAlpha = v.opacity * (0.6 + 0.4 * d) * 0.35; ctx.fillStyle = LOOK.pink;
+          ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = v.opacity * (0.6 + 0.4 * d); ctx.fillStyle = '#fff';
+          const a = 8, b2 = a * 0.24;
+          ctx.beginPath(); ctx.moveTo(px, py - a); ctx.lineTo(px + b2, py - b2); ctx.lineTo(px + a, py); ctx.lineTo(px + b2, py + b2);
+          ctx.lineTo(px, py + a); ctx.lineTo(px - b2, py + b2); ctx.lineTo(px - a, py); ctx.lineTo(px - b2, py - b2); ctx.closePath(); ctx.fill();
+          continue;
+        }
         ctx.globalAlpha = v.opacity * (0.55 + 0.45 * d) * (pin.big ? 1 : 0.88);
         ctx.strokeStyle = LOOK.pink; ctx.lineWidth = pin.big ? 2.4 : 2;
         ctx.beginPath(); ctx.arc(px, py, base * s, 0, Math.PI * 2); ctx.stroke();
         // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (a dream) stays hollow
-        if (pin.one) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill(); }
+        if (stateOf(pin) === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill(); }
         if (pin.id === sel) { ctx.globalAlpha = v.opacity * 0.25; ctx.fillStyle = LOOK.pink; ctx.beginPath(); ctx.arc(px, py, base * 2.2, 0, Math.PI * 2); ctx.fill(); }
       }
       // bursts: the match celebration's pink ring, expanding and fading
@@ -198,6 +230,12 @@ export const Globe = forwardRef<GlobeHandle, {
     // down to face it, zoomed so every ring fits
     const v = view.current, t0 = performance.now();
     const goal = fitView(centre, props.current.pins);
+    if (intro !== 'tilt') {
+      // the opening tour starts one turn back from the couple's world; a still globe just faces it
+      v.idle = false; v.lat = goal.lat; v.zoom = intro === 'tour' ? Math.min(goal.zoom, 1.15) : goal.zoom;
+      v.lon = intro === 'tour' ? goal.lon - 2 * Math.PI : goal.lon;
+      return () => cancelAnimationFrame(raf);
+    }
     v.lon = goal.lon; v.lat = Math.min(89 * D, goal.lat + 30 * D); v.zoom = goal.zoom * 1.15;
     const from = { lat: v.lat, zoom: v.zoom };
     if (!reduceMotion()) {
@@ -296,6 +334,38 @@ export const Globe = forwardRef<GlobeHandle, {
         await turnTo(id, 4000, -3, easeOut);
       },
       burst: id => { bursts.current.push({ id, t0: performance.now() }); },
+      tour: (ms, onLit) => new Promise<void>(resolve => {
+        const v = view.current, goal = fitView(centre, props.current.pins);
+        const startLon = goal.lon - 2 * Math.PI, zoom0 = v.zoom;
+        // each marker lights up when the turn brings it to the middle of the view: a fixed moment per marker
+        const at = props.current.pins.map(pin => {
+          let rel = pin.lon * D - startLon;
+          rel = ((rel % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+          return { id: pin.id, f: rel / (2 * Math.PI) };
+        });
+        const turnMs = ms * 0.8, t0 = performance.now();
+        anim.current = now => {
+          const t = Math.min(1, (now - t0) / turnMs);
+          v.lon = startLon + 2 * Math.PI * easeInOut(t);
+          const f = v.lon === startLon ? 0 : (v.lon - startLon) / (2 * Math.PI);
+          for (const m of at) if (m.f <= f + 1e-9 && lit.current && !lit.current.has(m.id)) { lit.current.add(m.id); onLit(m.id); }
+          if (t < 1) return true;
+          // then settle: fitted to every marker
+          const s0 = performance.now();
+          anim.current = n2 => {
+            const u = Math.min(1, (n2 - s0) / (ms - turnMs)), e = easeInOut(u);
+            v.zoom = zoom0 + (goal.zoom - zoom0) * e;
+            if (u >= 1) { lit.current = null; resolve(); }
+            return u < 1;
+          };
+          return true;
+        };
+      }),
+      settle: () => {
+        const v = view.current, goal = fitView(centre, props.current.pins);
+        anim.current = null; lit.current = null;
+        v.lon = goal.lon; v.lat = goal.lat; v.zoom = goal.zoom; v.idle = false; v.opacity = 1;
+      },
     };
   }, []);
 
@@ -304,7 +374,7 @@ export const Globe = forwardRef<GlobeHandle, {
       <canvas ref={canvas} className="globe" role="img" aria-label={label} />
       {/* the same places as buttons, for screen readers and keyboards */}
       <ul className="sr-only" aria-label="Places on the globe">
-        {pins.map(p => <li key={p.id}><button className="globe-pin" data-id={p.id} data-state={p.one ? 'one' : 'neither'} onClick={() => onPick(p.id)}>{p.name}</button></li>)}
+        {pins.map(p => <li key={p.id}><button className="globe-pin" data-id={p.id} data-state={stateOf(p)} onClick={() => onPick(p.id)}>{p.name}</button></li>)}
       </ul>
     </div>
   );
