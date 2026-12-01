@@ -248,7 +248,7 @@ export function App() {
       if (!people || !land || !index) { page = <main className="screen"><p className="hint">Getting your worlds ready…</p></main>; break; }
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
-        been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => update({ ...g, been: { ...g.been, [key]: together } })}
+        been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'poster', build: true }); }} />;
       else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}
         round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} centre={centre} onBack={() => setView({ kind: 'poster' })}

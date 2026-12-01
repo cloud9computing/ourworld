@@ -6,6 +6,11 @@ import type { City } from '../lib/places/index';
 import { nextStopSvg, NEXT_STOP, sentence } from '../lib/shape/nextStop';
 import { loadFontCss, svgToPng } from '../lib/assets';
 import { Globe, type GlobeHandle } from '../components/Globe';
+import { markerSvg } from '../lib/shape/chart';
+
+/** "◉ TO SHOW EACH OTHER  ○ SOMEDAY", with the real markers. */
+const legendHtml = (['one', 'neither'] as const).map(st =>
+  `<span><svg viewBox="-10 -10 20 20" width="16" height="16">${markerSvg(st, { x: 0, y: 0 }, 1.9).replace(/fill="#0B0A12"/g, 'fill="none"')}</svg>${st === 'one' ? copy.legendOne : copy.legendNeither}</span>`).join('');
 
 const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
@@ -24,6 +29,8 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
   const [spinning, setSpinning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // the hint goes once the first ring is tapped (v11)
+  const [tapped, setTapped] = useState(false);
   const swipe = useRef<number | null>(null);
   const pins = useMemo(() => entries.map(e => ({ id: e.place.id, lat: e.place.lat, lon: e.place.lon, name: e.place.name, big: e.bothDream, one: e.state === 'one' })), [entries]);
   const index = entries.findIndex(e => e.place.id === selected);
@@ -82,12 +89,16 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
 
   return (
     <main className="explore-globe">
-      <header className="eg-head">
+      {/* v11 section 7: the back link and List on one row, then the title block */}
+      <header className="eg-bar">
         <button className="link eg-back" onClick={onBack}>← {copy.ourWorldBack}</button>
-        <div className="eg-count"><span className="eg-number">{entries.length}</span><span className="meta">{copy.toExplore}</span></div>
         {onList ? <button className="link eg-list" onClick={onList} aria-label={copy.yourPlacesToExplore}>List</button> : <span />}
       </header>
-      <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} onPick={id => open(id)} onTapEmpty={close}
+      <div className="eg-title">
+        <span className="eg-number">{entries.length}</span>
+        <span className="eg-caption">{copy.globeCaption[0]}<br />{copy.globeCaption[1]}</span>
+      </div>
+      <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} onPick={id => { setTapped(true); open(id); }} onTapEmpty={close}
         label={`A globe with ${entries.length} places still to explore`} />
       {entry && (
         <section className={`eg-card ${luck ? 'luck' : ''}`} aria-live="polite"
@@ -120,6 +131,10 @@ export function ExploreGlobe({ entries, together, round, names, showNames, land,
       {/* Spin stays at the bottom, except after a spin, where the card has its own "Spin again" */}
       {!luck && (
         <footer className="eg-foot">
+          {!entry && (<>
+            <div className="eg-legend" aria-hidden dangerouslySetInnerHTML={{ __html: legendHtml }} />
+            {!tapped && <p className="eg-hint">{copy.tapRingHint}</p>}
+          </>)}
           <button className="primary" onClick={spin} disabled={spinning || !entries.length}>{copy.spinButton}</button>
         </footer>
       )}

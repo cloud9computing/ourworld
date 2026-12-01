@@ -14,7 +14,13 @@ describe('city search', () => {
     expect(top('Bangalore').name).toBe('Bengaluru');
   });
   it('maps famous places that are not cities', () => { expect(top('Bali').name).toBe('Bali'); expect(top('Goa').cc).toBe('IN'); expect(top('Santorini').cc).toBe('GR'); });
-  it('ignores accents', () => expect(top('zurich').name).toBe('Zürich'));
+  it('ignores accents', () => expect(top('zürich').name).toBe('Zurich'));
+  it('shows names without diacritics (v11)', () => {
+    expect(top('Reykjavík').name).toBe('Reykjavik');
+    expect(top('Kodaikanal').name).toBe('Kodaikanal');
+    expect(top('Sao Paulo').name).toBe('Sao Paulo');
+    expect(top('Malmo').name).toBe('Malmo');
+  });
   it('answers a country with its capital', () => expect(top('Portugal').name).toBe('Lisbon'));
   it('parses a pasted list', () => {
     const r = index.parseList('Goa, Langkawi, Vienna');

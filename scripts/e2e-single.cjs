@@ -55,9 +55,9 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     const flips = page.locator('button.flip:not(:disabled):not(.shown)');
     while (await flips.count()) { await flips.first().click(); await page.waitForTimeout(700); }
     const notYet = page.getByRole('button', { name: 'Not yet' });
-    if (await notYet.isVisible().catch(() => false)) await (q % 3 ? notYet : page.getByRole('button', { name: 'We’ve been together' })).click();
+    if (await notYet.isVisible().catch(() => false)) await (q % 3 ? notYet : page.getByRole('button', { name: 'Yes, together' })).click();
     await page.waitForTimeout(900);
-    const lines = (await page.locator('.outcome p, .kept li, .verdict, .discovery').allTextContents()).filter(Boolean);
+    const lines = (await page.locator('.reveal-q, .card .who, .card .city, .outcome p, .prompt-card').allTextContents()).filter(Boolean);
     console.log(`reveal ${q}:`, [...new Set(lines)].join(' | '));
     const next = page.getByRole('button', { name: 'Next →' });
     if (await next.isVisible()) { await next.click(); continue; }

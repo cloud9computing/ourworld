@@ -26,7 +26,8 @@ const regionNames = (() => {
   try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; }
 })();
 export function countryName(cc: string): string {
-  try { return regionNames?.of(cc) ?? cc; } catch { return cc; }
+  // without diacritics, like place names (v11): "Türkiye" → "Turkiye", "Côte d’Ivoire" → "Cote d’Ivoire"
+  try { return plainName(regionNames?.of(cc) ?? cc); } catch { return cc; }
 }
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -46,11 +47,20 @@ const ALIASES: Record<string, [string, string]> = {
   nyc: ['new york city', 'US'], 'new york': ['new york city', 'US'], la: ['los angeles', 'US'], sf: ['san francisco', 'US'],
 };
 
+/**
+ * A place name as people write it in English, without diacritics (v11): "Kodaikānāl" → "Kodaikanal",
+ * "Reykjavík" → "Reykjavik", "São Paulo" → "Sao Paulo", "Malmö" → "Malmo", "Łódź" → "Lodz".
+ */
+export function plainName(name: string): string {
+  const special: Record<string, string> = { ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', ß: 'ss', æ: 'ae', Æ: 'Ae', œ: 'oe', Œ: 'Oe', đ: 'd', Đ: 'D', ı: 'i', ð: 'd', þ: 'th', Þ: 'Th', ŀ: 'l' };
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[øØłŁßæÆœŒđĐıðþÞŀ]/g, ch => special[ch] ?? ch).normalize('NFC');
+}
+
 export function buildIndex(data: CityData): CityIndex {
   const { v: version, rows } = data;
   const small = new Set(data.small ?? []);
   const cities: City[] = rows.map(r => ({
-    id: r[0], name: r[1], cc: r[3], admin: r[4], lat: r[5], lon: r[6], pop: r[7], capital: r[8] === 1, country: countryName(r[3]),
+    id: r[0], name: plainName(r[1]), cc: r[3], admin: r[4], lat: r[5], lon: r[6], pop: r[7], capital: r[8] === 1, country: countryName(r[3]),
     tz: data.tz?.[r[9]] ?? 'UTC', cont: data.cont?.[r[3]] ?? '',
   }));
   const byId = new Map(cities.map(c => [c.id, c]));

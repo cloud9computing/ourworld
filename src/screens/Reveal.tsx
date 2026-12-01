@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { copy } from '../data/copy';
-import { byId, JUST_MET, promptFor, sharedText, type BankQuestion, type Tier } from '../data/bank';
+import { byId, JUST_MET, promptText, sharedText, type BankQuestion, type Tier } from '../data/bank';
 import { classify, compareLists } from '../lib/reveal/reveal';
 import { connectingFact } from '../lib/reveal/facts';
-import { alreadyShared, beenKey, exploreCount, exploreList } from '../lib/explore';
+import { alreadyShared, beenKey, exploreCount, exploreList, stateLookup } from '../lib/explore';
 import type { City, CityIndex } from '../lib/places/index';
 import { buildWorld } from '../lib/shape/world';
-import { cropSvg } from '../lib/shape/chart';
+import { cardCropSvg } from '../lib/shape/chart';
 import { Chart } from '../components/Chart';
 import type { Person } from '../state/people';
 
@@ -25,7 +25,9 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   a: Person; b: Person; tier: Tier; round: number; questions: number[]; index: CityIndex; land: ArrayLike<number>;
   /** The card to start on (after a reload), and a callback to remember each new one. */
   initialStep?: number; onStep?: (step: number) => void;
-  been: Record<string, boolean>; went: number[]; onBeen: (key: string, together: boolean) => void;
+  been: Record<string, boolean>; went: number[];
+  /** "Been there together?" for an Act 1 place; undefined clears the answer (Back on step 2, v11). */
+  onBeen: (key: string, together: boolean | undefined) => void;
   onFinal: () => void; onExit: () => void;
 }) {
   const justMet = tier === JUST_MET;
@@ -70,6 +72,8 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   }, [isSame]);
 
   const explore = useMemo(() => exploreList({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
+  // each card's marker shows the place's state (v11 section 6)
+  const stateOf = useMemo(() => stateLookup({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
 
   // the shape so far: every place revealed up to this moment
   const preview = useMemo(() => {
@@ -91,10 +95,20 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   // reset the cards in the same update that changes the question, so no answer ever shows face up early
   const go = (to: number) => { setFlipped(0); setMerged(false); setN(to); onStep?.(to); };
   const next = () => (n < steps.length - 1 ? go(n + 1) : onFinal());
-  const back = () => (n > 0 ? go(n - 1) : onExit());
+  // v11: Back on the second step of an Act 1 card goes back to the decision, with the answer cleared
+  const back = () => {
+    if (step.kind === 'past' && flipped >= 1) {
+      const key = beenKey(step.q.id, step.owner.role);
+      const fixed = justMet || alreadyShared(step.owner.answers[step.q.id]!, step.other, qs);
+      if (!fixed && been[key] !== undefined) { onBeen(key, undefined); return; }
+    }
+    if (n > 0) go(n - 1); else onExit();
+  };
 
   let body: JSX.Element;
   let ready = true;
+  const card = (label: string, city: City | undefined, sub?: string, cls = '') =>
+    <Card label={label} city={city} sub={sub} land={land} state={city ? stateOf(city) : undefined} cls={cls} />;
 
   if (step.kind === 'intro') {
     body = (<div className="reveal-intro">
@@ -103,33 +117,35 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
       <p className="lede center">{copy.revealReady}</p>
     </div>);
   } else if (step.kind === 'past') {
+    // Act 1 (v11 section 2): one screen in two steps. The decision, then, in place, what it means.
     const { q, owner, other } = step;
     const place = owner.answers[q.id]!;
     const key = beenKey(q.id, owner.role);
     const shared = alreadyShared(place, other, qs);
     const choice = shared ? true : justMet ? false : been[key];
+    const discovered = flipped >= 1 && choice === false;
     ready = flipped >= 1 && choice !== undefined;
     body = (<>
-      <p className="eyebrow center">{sharedText(q)}</p>
-      <div className="cards one">
+      <h2 className="reveal-q">{sharedText(q)}</h2>
+      <div className={`cards one ${discovered ? 'discovered' : ''}`}>
+        {discovered && <><span className="ring r1" aria-hidden /><span className="ring r2" aria-hidden /></>}
         <Flip shown={flipped >= 1} prompt={copy.tapToSee(other.name, owner.name)} enabled={flipped === 0}
           onFlip={() => { setFlipped(1); if (justMet && !shared) vibrate(); }}>
-          <Card label={owner.name} city={place} land={land} discover={flipped >= 1 && choice === false} />
+          {card(copy.fromWorld(owner.name), place, undefined, discovered ? 'discover' : '')}
         </Flip>
       </div>
-      {flipped >= 1 && (<div className="outcome">
-        <p className="verdict center">{justMet ? copy.theirWorld(owner.name, place.name) : copy.beforeUs(owner.name, place.name)}</p>
-        <Prompts lines={[promptFor(q, round, owner.name)]} />
-        {choice === undefined ? (
-          <div className="row choice">
-            <button className="secondary" onClick={() => onBeen(key, true)}>{copy.beenTogether}</button>
-            <button className="primary" onClick={() => { onBeen(key, false); vibrate(); }}>{copy.notYet}</button>
-          </div>
-        ) : choice ? (
-          <p className="hint center">{copy.alreadyShare}</p>
-        ) : (
-          <p className="discovery center">{copy.newTo(other.name, place.name)}<span className="travel" aria-hidden /></p>
-        )}
+      {flipped >= 1 && choice === undefined && (<div className="decide">
+        <p className="ask center">{copy.haveYouBeen(other.name, place.name, owner.name)}</p>
+        <div className="choice">
+          <button className="outline" onClick={() => onBeen(key, true)}>{copy.beenTogether}</button>
+          <button className="outline" onClick={() => { onBeen(key, false); vibrate(); }}>{copy.notYet}</button>
+        </div>
+      </div>)}
+      {flipped >= 1 && choice !== undefined && (<div className="outcome">
+        {choice
+          ? <p className="line center">{copy.alreadyShare}</p>
+          : <><p className="hero-line center">{copy.newTo(other.name)}</p><p className="sub center">{copy.addedToExplore}</p></>}
+        <PromptCard ask={owner.name} text={promptText(q, round)} />
       </div>)}
     </>);
   } else if (step.kind === 'pair' || step.kind === 'guess') {
@@ -137,31 +153,35 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     const guess = step.kind === 'guess';
     const first = guess ? step.guesser : a, second = guess ? step.owner : b;
     const m = classify(c1, c2, index.isSmall);
+    const about = !guess && q.about && q.aboutLabel;
     ready = flipped >= 2;
-    const label1 = guess ? `${first.name}’s guess` : first.name;
+    // cards are labelled by who the answer is about on questions about each other (v11 section 3)
+    const label1 = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(a.name, b.name) : copy.answerOf(a.name);
+    const label2 = guess ? copy.answerOf(second.name) : about ? q.aboutLabel!(b.name, a.name) : copy.answerOf(b.name);
+    const sub1 = about ? copy.answerOf(a.name) : undefined, sub2 = about ? copy.answerOf(b.name) : undefined;
+    const mergedLabel = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(copy.bothOfYou, copy.bothOfYou.toLowerCase()) : copy.bothOfYou;
     body = (<>
-      <p className="eyebrow center">{sharedText(q)}</p>
+      <h2 className="reveal-q">{sharedText(q)}</h2>
       {merged ? (
-        <div className="cards one"><Card label={guess ? `${first.name} guessed it` : `${a.name} & ${b.name}`} city={c1} land={land} glow /></div>
+        <div className="cards one matched">{card(mergedLabel, c1, undefined, 'glow')}</div>
       ) : (
-        <div className={`cards ${isSame ? 'merging' : ''}`}>
-          <Flip shown={flipped >= 1} prompt={copy.tapToSee(second.name, guess ? `${first.name}’s guess` : first.name)} onFlip={() => setFlipped(1)} enabled={flipped === 0}>
-            <Card label={label1} city={c1} land={land} />
+        <div className={`cards two ${isSame ? 'merging' : ''}`}>
+          <Flip shown={flipped >= 1} prompt={copy.tapToSee(second.name, guess ? copy.guessOf(first.name) : first.name)} onFlip={() => setFlipped(1)} enabled={flipped === 0}>
+            {card(label1, c1, sub1)}
           </Flip>
           <Flip shown={flipped >= 2} prompt={copy.tapToSee(first.name, second.name)} onFlip={() => setFlipped(2)} enabled={flipped === 1}>
-            <Card label={second.name} city={c2} land={land} />
+            {card(label2, c2, sub2)}
           </Flip>
         </div>
       )}
       {flipped >= 2 && (guess
-        ? <GuessOutcome q={q} guesser={first} owner={second} guessCity={c1} truthCity={c2} same={m === 'same'} round={round} />
+        ? <GuessOutcome q={q} guesser={first} same={m === 'same'} guessCity={c1} round={round} />
         : <PairOutcome q={q} m={m} a={a} b={b} ca={c1} cb={c2} index={index} round={round} />)}
     </>);
   } else if (step.kind === 'lists' && justMet) {
     // "Just met": the list is "Any other places you love?", each person's own, so nothing is compared
     body = (<>
-      <p className="eyebrow center">Everywhere else</p>
-      <h2 className="question small center">More places you love</h2>
+      <h2 className="reveal-q">More places you love</h2>
       <ul className="kept">
         {[a, b].filter(p => p.together.length).map(p => <li key={p.name}>{copy.moreOfWorld(p.name, p.together.map(c => c.name).join(', '))}</li>)}
       </ul>
@@ -171,97 +191,92 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     const inA = compareLists(listA, b.places.visited as City[]), inB = compareLists(listB, a.places.visited as City[]);
     const both = [...inA.both, ...inB.both].filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
     body = (<>
-      <p className="eyebrow center">Everywhere else</p>
-      <h2 className="question small center">The places in between</h2>
-      {both.length > 0 && <p className="verdict same center">{copy.bothListed(both.map(c => c.name).join(', '))}</p>}
+      <h2 className="reveal-q">The places in between</h2>
+      {both.length > 0 && <p className="line center">{copy.bothListed(both.map(c => c.name).join(', '))}</p>}
       <ul className="kept">
         {inA.onlyA.map(c => <li key={`a${c.id}`}>{copy.onlyKept(a.name, c.name)}</li>)}
         {inB.onlyA.map(c => <li key={`b${c.id}`}>{copy.onlyKept(b.name, c.name)}</li>)}
       </ul>
-      {inA.onlyA.length + inB.onlyA.length > 0 && <p className="hint center">{copy.onlyKeptSub}</p>}
+      {inA.onlyA.length + inB.onlyA.length > 0 && <p className="sub center">{copy.onlyKeptSub}</p>}
     </>);
   } else {
     body = <More count={exploreCount(explore)} first={explore.filter(e => !e.went).slice(0, 3).map(e => `${e.place.name} · ${e.origin}`)} />;
   }
 
+  const places = preview.counts.places;
   return (
     <main className="screen reveal">
       {/* a fresh set of cards for every question: reusing them would turn the old cards back face down
           with the next answers already on their faces, showing them for a moment before anyone taps */}
       <div className="reveal-body" key={n}>{body}</div>
       <div className="reveal-nav">
-        <button className="link" onClick={back}>Back</button>
-        <button className="link strong" disabled={!ready} onClick={next}>{n === 0 ? 'Begin →' : n === steps.length - 1 ? 'See your world →' : 'Next →'}</button>
+        <button className="link dim" onClick={back}>Back</button>
+        {/* Next appears only once the screen needs nothing more (v11) */}
+        <button className="link strong" style={{ visibility: ready ? 'visible' : 'hidden' }} disabled={!ready} onClick={next}>{n === 0 ? 'Begin →' : n === steps.length - 1 ? 'See your world →' : 'Next →'}</button>
       </div>
       <div className="reveal-foot" aria-live="polite">
-        <p className="meta center">{copy.yourShape(preview.counts.places)}</p>
-        <Chart className="foot-chart" model={preview} land={land} mode="ours" dreams={false} label={copy.yourShape(preview.counts.places)} />
+        {places < 3
+          ? <p className="foot-label center">{copy.worldForming}</p>
+          : <><p className="foot-label center">{copy.worldPlaces(places)}</p>
+            <Chart className="foot-chart" model={preview} land={land} mode="ours" dreams={false} label={copy.worldPlaces(places)} /></>}
       </div>
     </main>
   );
 }
 
-function Prompts({ lines }: { lines: string[] }) {
-  return (<div className="prompts">
-    {lines.map(l => <p key={l} className="prompt center">{l}</p>)}
-    <p className="hint center">{copy.takeYourTime}</p>
+/** v11 section 4: "ASK RAM" / "Who was there with you?" — the label says who to ask, so the prompt has no prefix. */
+function PromptCard({ ask, text }: { ask: string; text: string }) {
+  return (<div className="prompt-card">
+    <span className="prompt-label">{copy.askLabel(ask)}</span>
+    <p className="prompt-text">{text}</p>
   </div>);
 }
 
 function PairOutcome({ q, m, a, b, ca, cb, index, round }: {
   q: BankQuestion; m: ReturnType<typeof classify>; a: Person; b: Person; ca?: City; cb?: City; index: CityIndex; round: number;
 }) {
-  const fact = ca && cb && m !== 'same' ? connectingFact(ca, cb, index) : '';
-  // prompts go to whoever gave each answer; a match asks both
-  const prompts = m === 'same'
-    ? [promptFor(q, round, 'each other')]
-    : [...(ca ? [promptFor(q, round, a.name)] : []), ...(cb ? [promptFor(q, round, b.name)] : [])];
-  let line = '', sub = '';
-  const who = m === 'onlyA' ? a.name : b.name, city = m === 'onlyA' ? ca : cb;
+  const dream = q.kind === 'dream' || q.kind === 'show';
   if (m === 'same') {
-    line = q.kind === 'dream' || q.kind === 'show' ? copy.bothWant(ca!.name) : copy.same(ca!.name);
-    sub = q.kind === 'dream' || q.kind === 'show' ? copy.sameDreamSub : copy.sameSub;
-  } else if (q.about) {
-    return (<div className="outcome">
-      {ca && <p className="verdict center">{q.about(a.name, b.name, ca.name)}</p>}
-      {cb && <p className="verdict center">{q.about(b.name, a.name, cb.name)}</p>}
-      {fact && <p className="fact center">{fact}</p>}
-      <Prompts lines={prompts} />
-    </div>);
-  } else if (q.kind === 'dream' || q.kind === 'show') {
-    line = m === 'region' || m === 'different' ? copy.twoDreams : copy.onlyDream(who, city!.name);
-  } else if (m === 'region') line = ca!.cc === cb!.cc ? copy.sameRegion(ca!.country) : copy.sameRegionNear;
-  else if (m === 'different') line = copy.twoGood(q.noun);
-  else line = copy.onlyOne(who, city!.name);
-  return (<div className={`outcome ${m}`}>
-    <p className={`verdict center ${m === 'same' ? 'same' : ''}`}>{line}</p>
-    {sub && <p className="hint center">{sub}</p>}
-    {fact && <p className="fact center">{fact}</p>}
-    <Prompts lines={prompts} />
-  </div>);
-}
-
-function GuessOutcome({ q, guesser, owner, guessCity, truthCity, same, round }: {
-  q: BankQuestion; guesser: Person; owner: Person; guessCity?: City; truthCity?: City; same: boolean; round: number;
-}) {
-  const prompt = guessCity ? [promptFor(q, round, guesser.name)] : [];
-  if (same && truthCity) {
+    // the match celebration: the one hero on the screen
     return (<div className="outcome same">
-      <p className="verdict same center">{copy.guessedRight(guesser.name, truthCity.name)}</p>
-      <Prompts lines={prompt} />
+      <p className="hero-line center">{dream ? copy.bothWant : copy.same}</p>
+      <p className="sub center">{dream ? copy.sameDreamSub : copy.sameSub}</p>
+      <PromptCard ask="each other" text={q.askEachOther ?? promptText(q, round)} />
     </div>);
   }
-  return (<div className="outcome">
-    <p className="verdict center">
-      {guessCity && copy.guessed(guesser.name, guessCity.name)}{' '}
-      {truthCity && q.truth?.(owner.name, truthCity.name)}
-    </p>
-    {guessCity && truthCity && <p className="hint center">{copy.nowYouKnow}</p>}
-    <Prompts lines={prompt} />
+  if (q.about) {
+    // questions about each other: the cards say it all; one shared prompt, no connecting fact (v11 section 3)
+    return (<div className="outcome">
+      <PromptCard ask="each other" text={q.askEachOther ?? promptText(q, round)} />
+    </div>);
+  }
+  // a fact links the two places without naming them again: they're on the cards
+  const fact = ca && cb ? connectingFact(ca, cb, index, new Date(), [`${a.name}’s place`, `${b.name}’s`]) : '';
+  let line: string;
+  const who = m === 'onlyA' ? a.name : b.name;
+  if (dream) line = m === 'region' || m === 'different' ? copy.twoDreams : copy.onlyDream(who);
+  else if (m === 'region') line = ca!.cc === cb!.cc ? copy.sameRegion(ca!.country) : copy.sameRegionNear;
+  else if (m === 'different') line = copy.twoGood(q.noun);
+  else line = copy.onlyOne(who);
+  return (<div className={`outcome ${m}`}>
+    <p className="line center">{line}</p>
+    {fact && <p className="fact center">{fact}</p>}
+    {/* both answered: one card for the two of you; one answer: ask whoever gave it */}
+    {ca && cb ? <PromptCard ask="each other" text={promptText(q, round)} />
+      : <PromptCard ask={ca ? a.name : b.name} text={promptText(q, round)} />}
   </div>);
 }
 
-/** "And there's more": counts up to the places to explore, and shows the first three with where they came from. */
+function GuessOutcome({ q, guesser, same, guessCity, round }: {
+  q: BankQuestion; guesser: Person; same: boolean; guessCity?: City; round: number;
+}) {
+  return (<div className={`outcome ${same ? 'same' : ''}`}>
+    {same ? <p className="hero-line center">{copy.guessedRight(guesser.name)}</p> : <p className="line center">{copy.nowYouKnow}</p>}
+    {guessCity && <PromptCard ask={guesser.name} text={promptText(q, round)} />}
+  </div>);
+}
+
+/** "And there's more": counts up to the places to explore (the screen's one hero), and shows the first three. */
 function More({ count, first }: { count: number; first: string[] }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -271,7 +286,7 @@ function More({ count, first }: { count: number; first: string[] }) {
     return () => window.clearInterval(t);
   }, [count]);
   return (<div className="more">
-    <h2 className="display center">{copy.andMore}</h2>
+    <h2 className="reveal-q">{copy.andMore}</h2>
     {count > 0 ? (<>
       <p className="more-count center">{shown}</p>
       <p className="meta center">{copy.toExplore}</p>
@@ -291,13 +306,17 @@ function Flip({ shown, prompt, enabled, onFlip, children }: { shown: boolean; pr
   );
 }
 
-function Card({ label, city, land, glow, discover }: { label: string; city?: City; land: ArrayLike<number>; glow?: boolean; discover?: boolean }) {
-  const crop = useMemo(() => (city ? cropSvg(city, land) : ''), [city, land]);
+function Card({ label, city, sub, land, state, cls = '' }: {
+  label: string; city?: City; sub?: string; land: ArrayLike<number>; state?: 'together' | 'one' | 'neither'; cls?: string;
+}) {
+  const crop = useMemo(() => (city ? cardCropSvg(city, land, state ?? 'one') : ''), [city, land, state]);
   return (
-    <div className={`card ${glow ? 'glow' : ''} ${discover ? 'discover' : ''}`}>
+    <div className={`card ${cls}`}>
       <div className="crop" dangerouslySetInnerHTML={{ __html: crop }} />
       <span className="who">{label}</span>
-      {city ? <><span className="city">{city.name}</span><span className="country">{city.country}</span></> : <span className="country">Skipped</span>}
+      {city
+        ? <><span className="city">{city.name}</span><span className="country">{city.country}{sub && <span className="whose"> · {sub}</span>}</span></>
+        : <span className="country">Skipped</span>}
     </div>
   );
 }
