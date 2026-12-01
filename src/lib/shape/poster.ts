@@ -64,8 +64,8 @@ export const LAYOUT = {
   },
 } as const;
 
-/** The in-app screen shows the story layout cropped to its safe area (v10): this is the visible part. */
-export const SCREEN_VIEW = { y: 240, h: 1450 };
+/** The in-app screen shows the story layout cropped tight around its content, from the names to the highlight line. */
+export const SCREEN_VIEW = { y: 255, h: 1385 };
 
 export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const { w: W, h: H } = FORMATS[o.format];

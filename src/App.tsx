@@ -260,8 +260,7 @@ export function App() {
       else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
         build={view.kind === 'poster' && !!view.build} nextStop={spun?.gameId === g.gameId ? spun.place : undefined} onBuilt={() => setView({ kind: 'poster' })}
         onGlobe={showNames => setView({ kind: 'globe', showNames })}
-        onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew}
-        onClear={() => { clearGame(); setG(null); setView({ kind: 'home' }); }} />;
+        onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew} />;
       break;
     case 'scanShared':
       page = <Scanner title={`Scan ${g.partnerName}’s places to explore`} hint={`On ${g.partnerName}’s phone, open “Your places to explore” and show the code.`}

@@ -15,7 +15,7 @@ const BUILD_MS = 7600, COUNT_AT = 5800, COUNT_MS = 800, SHORT_MS = 1200;
  * the two small globes, the large one drawing its outline, names, the number counting up, then the rest).
  * A tap skips to the end. Then two buttons: Share (a sheet with Story/Post) and "Where to first? →".
  */
-export function Poster({ a, b, land, continentOf, explore, states, build = false, nextStop, onBuilt, onGlobe, onPlayAgain, onClear, onBack }: {
+export function Poster({ a, b, land, continentOf, explore, states, build = false, nextStop, onBuilt, onGlobe, onPlayAgain, onBack }: {
   a: Person; b: Person; land: ArrayLike<number>; continentOf: (cc: string) => string; explore: ExploreEntry[];
   /** Every place with its state (v7): the markers and the one shape per globe. */
   states: MergedPlace[];
@@ -26,7 +26,8 @@ export function Poster({ a, b, land, continentOf, explore, states, build = false
   onBuilt?: () => void;
   /** Opens the explore globe; its share image follows the hide-names choice. */
   onGlobe: (showNames: boolean) => void;
-  onPlayAgain: () => void; onClear: () => void; onBack: () => void;
+  /** Starts a new game, which replaces this one. (Clearing the game without playing again is on the start screen.) */
+  onPlayAgain: () => void; onBack: () => void;
 }) {
   const [phase, setPhase] = useState<'build' | 'short' | 'done'>(() => (build ? (reduceMotion() ? 'short' : 'build') : 'done'));
   const [sheet, setSheet] = useState(false);
@@ -106,7 +107,6 @@ export function Poster({ a, b, land, continentOf, explore, states, build = false
       </div>
       <div className="row foot-links">
         <button className="link" onClick={onPlayAgain}>{copy.playAgain}</button>
-        <button className="link" onClick={() => { if (confirm('Clear this game from this phone? Save your poster first.')) onClear(); }}>Clear this game</button>
       </div>
       {sheet && (
         <ShareSheet model={model} format={format} onFormat={setFormat} options={opts}

@@ -324,3 +324,11 @@ button.outline:active { border-color: var(--pink); }
 .eg-legend { display: flex; justify-content: center; gap: 22px; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); opacity: .8; }
 .eg-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .eg-hint { text-align: center; font-size: 14px; color: var(--muted); margin: 8px 0 12px; }
+
+/* the poster screen fits the phone: the poster runs edge to edge and sits centred in whatever height is left,
+   with Share and Play again at the bottom, within thumb reach */
+.screen.poster { gap: 10px; }
+.screen.poster .topbar { min-height: 0; }
+.poster-preview.in-app { margin: auto -20px; width: calc(100% + 40px); max-width: none; }
+.screen.poster .poster-actions { margin-top: 4px; }
+.screen.poster .foot-links { margin-top: 0; }
