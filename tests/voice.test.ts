@@ -57,8 +57,12 @@ describe('poster layout (v10 sections 2 and 3)', () => {
       expect(y, t).toBeGreaterThanOrEqual(250);
       expect(y, t).toBeLessThanOrEqual(1670);
     }
-    expect(SCREEN_VIEW.y).toBeLessThanOrEqual(250);
-    expect(SCREEN_VIEW.y + SCREEN_VIEW.h).toBeGreaterThanOrEqual(1670);
+    // the in-app screen is cropped tight around its content: nothing may fall outside the crop
+    for (const { y, t } of texts(make('screen'))) {
+      const size = Number(make('screen').match(new RegExp(`y="${y}"[^>]*font-size="(\\d+)"`))?.[1] ?? 20);
+      expect(y - size * 0.8, t).toBeGreaterThanOrEqual(SCREEN_VIEW.y);
+      expect(y + size * 0.25, t).toBeLessThanOrEqual(SCREEN_VIEW.y + SCREEN_VIEW.h);
+    }
   });
   it('runs names, small globes, large globe, legend, number, caption, highlight, bottom', () => {
     const L = LAYOUT.story;
