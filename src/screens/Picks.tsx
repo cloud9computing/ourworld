@@ -6,7 +6,7 @@ import { comparePicks, decideBetween, globeChoice, type Decision, type Pick } fr
 import { Globe, type GlobeHandle } from '../components/Globe';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
 import { ShareSheet } from '../components/ShareSheet';
-import type { WorldModel } from '../lib/shape/world';
+import { postMarkers } from './World';
 import type { MergedPlace } from '../lib/explore';
 
 type Stage =
@@ -25,10 +25,8 @@ type Stage =
  */
 /** What the result screens need to share the next stop, and the globe behind their card (v13). */
 export type ShareKit = {
-  /** The model for the shared image, turned to the next stop. */
-  modelFor: (d: Decision) => WorldModel;
   names: [string, string]; states: MergedPlace[]; counts: { together: number; one: number; neither: number };
-  update: boolean; onShared: () => void;
+  isAmbiguous: (c: City) => boolean; update: boolean; onShared: () => void;
 };
 
 export function Picks({ entries, order, land, bot, only, share, onDecided, onBack, onCancel }: {
@@ -49,8 +47,8 @@ export function Picks({ entries, order, land, bot, only, share, onDecided, onBac
   const finish = (d: Decision) => (<>
     <button className="primary push" onClick={() => setSheet(d)}>{copy.shareNextStop}</button>
     <button className="link center" onClick={onBack}>{copy.backToWorld}</button>
-    {sheet && <ShareSheet model={share.modelFor(sheet)} names={share.names} explore={entries} counts={share.counts} decision={sheet}
-      land={land} update={share.update} onClose={() => setSheet(undefined)} onShared={share.onShared} />}
+    {sheet && <ShareSheet names={share.names} explore={entries} markers={postMarkers(share.states)} counts={share.counts} decision={sheet}
+      land={land} isAmbiguous={share.isAmbiguous} update={share.update} onClose={() => setSheet(undefined)} onShared={share.onShared} />}
   </>);
   const open = useMemo(() => entries.filter(e => !e.went), [entries]);
   const [stage, setStage] = useState<Stage>(() => (only ? { kind: 'result', decision: { place: only, how: 'only' } } : { kind: 'pick', turn: 0 }));

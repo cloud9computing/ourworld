@@ -1,7 +1,7 @@
 // Speclet v12: the final payoff — secret picks, the decision and the poster's highlight line.
 import { describe, expect, it } from 'vitest';
 import { setFor } from '../src/data/bank';
-import { distanceLine, nextStopLines, type ExploreEntry } from '../src/lib/explore';
+import { distanceLine, type ExploreEntry } from '../src/lib/explore';
 import { comparePicks, decideBetween, globeChoice, pickOrder, type Pick } from '../src/lib/picks';
 import { promptLine } from '../src/screens/World';
 import type { City } from '../src/lib/places/index';
@@ -34,18 +34,6 @@ describe('secret picks (v12 section 5)', () => {
     let s = 0;
     for (let i = 0; i < 1000; i++) if (globeChoice(sam, ram, i / 1000) === sam) s++;
     expect(s).toBe(500);
-  });
-});
-
-describe('after a decision, the next stop leads (v13 section 4)', () => {
-  const sam: Pick = { who: 'Sam', place: lisbon }, ram: Pick = { who: 'Ram', place: kyoto };
-  it('says how it was decided', () => {
-    expect(nextStopLines({ place: kyoto, how: 'same' }, true)).toEqual({ hero: 'Next stop: Kyoto', sub: 'We both picked it. Without a word.' });
-    expect(nextStopLines(decideBetween(sam, ram, 'chosen', sam), true)).toEqual({ hero: 'Next stop: Lisbon', sub: 'We chose it together.' });
-    expect(nextStopLines(decideBetween(sam, ram, 'globe', sam), true)).toEqual({ hero: 'Next stop: Lisbon', sub: 'The globe decided.' });
-  });
-  it('names no place when place names are hidden', () => {
-    expect(nextStopLines({ place: kyoto, how: 'same' }, false).hero).toBe('Next stop: somewhere new');
   });
 });
 

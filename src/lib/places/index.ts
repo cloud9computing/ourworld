@@ -20,7 +20,27 @@ export type CityIndex = {
   /** Biggest-first nearest city of at least `minPop` within `maxKm`. */
   nearest: (lat: number, lon: number, minPop: number, maxKm: number) => City | undefined;
   continentOf: (cc: string) => string;
+  /**
+   * v14: a name that needs its country to be clear: another city over 100,000 people has it, or it's also a country,
+   * state or region ("Victoria", "Georgia", "Granada").
+   */
+  isAmbiguous: (c: City) => boolean;
 };
+
+/** States, provinces and regions whose names are also places people name (v14: these get their country). */
+const REGION_NAMES = new Set([
+  // US states
+  'alabama', 'alaska', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut', 'delaware', 'florida', 'georgia', 'hawaii', 'idaho',
+  'illinois', 'indiana', 'iowa', 'kansas', 'kentucky', 'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'minnesota',
+  'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new hampshire', 'new jersey', 'new mexico', 'new york', 'north carolina',
+  'north dakota', 'ohio', 'oklahoma', 'oregon', 'pennsylvania', 'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas',
+  'utah', 'vermont', 'virginia', 'washington', 'west virginia', 'wisconsin', 'wyoming',
+  // Canada, Australia
+  'alberta', 'british columbia', 'manitoba', 'ontario', 'quebec', 'saskatchewan', 'nova scotia', 'new brunswick',
+  'victoria', 'queensland', 'tasmania', 'new south wales', 'western australia', 'south australia',
+  // a few more that are also cities elsewhere
+  'cordoba', 'santa cruz', 'granada', 'valencia', 'leon', 'limburg', 'punjab', 'lagos',
+]);
 
 const regionNames = (() => {
   try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; }
@@ -114,7 +134,17 @@ export function buildIndex(data: CityData): CityIndex {
     return best;
   }
 
-  return { version, byId, search, parseList, isSmall: cc => small.has(cc), nearest, continentOf: cc => data.cont?.[cc] ?? '' };
+  // how many cities of 100,000 people or more share each name
+  const bigNames = new Map<string, number>();
+  cities.forEach((c, i) => { if (c.pop >= 100_000) bigNames.set(names[i], (bigNames.get(names[i]) ?? 0) + 1); });
+  const countryNames = new Set(countries.values());
+  const isAmbiguous = (c: City) => {
+    const n = norm(c.name);
+    const others = (bigNames.get(n) ?? 0) - (c.pop >= 100_000 ? 1 : 0);
+    return others > 0 || countryNames.has(n) || REGION_NAMES.has(n);
+  };
+
+  return { version, byId, search, parseList, isSmall: cc => small.has(cc), nearest, continentOf: cc => data.cont?.[cc] ?? '', isAmbiguous };
 }
 
 /** True when a and b (same length) differ by at most one substitution. */

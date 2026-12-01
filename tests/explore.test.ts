@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setFor, byId } from '../src/data/bank';
-import { beenKey, exploreCount, exploreList, nextToExplore, placeStates, stateCounts, type StateArgs } from '../src/lib/explore';
-import { buildWorld } from '../src/lib/shape/world';
-import { posterSvg } from '../src/lib/shape/poster';
+import { beenKey, exploreCount, exploreList, nextToExplore, placeStates, type StateArgs } from '../src/lib/explore';
 import type { City } from '../src/lib/places/index';
 import type { Person } from '../src/state/people';
 
@@ -100,64 +98,3 @@ describe('places to explore (the ◉ and ○ places)', () => {
   });
 });
 
-describe('shared image markers (v7, v13)', () => {
-  const states = placeStates(args);
-  const world = buildWorld(ravi.places, tara.places, { states, mentions: [...ravi.ordered, ...tara.ordered] });
-  const list = exploreList(args);
-  const svgOf = (format: 'story' | 'feed' = 'story', showPlace = true, w = world, st = states) =>
-    posterSvg(w, { format, names: ['Ravi', 'Tara'], showNames: true, showPlace, counts: stateCounts(st), land: [], link: 'https://x.example/s' });
-  const texts = (svg: string) => [...svg.matchAll(/>([^<]+)</g)].map(m => m[1].trim()).filter(Boolean);
-  const count = (svg: string, re: RegExp) => (svg.match(re) ?? []).length;
-  const globeOf = (svg: string) => svg.slice(svg.indexOf('id="poc"'), svg.indexOf('class="legend"'));
-
-  it('the hero number equals the ◉ and ○ markers on the globe, and the legend counts add up', () => {
-    const svg = svgOf();
-    const rings = count(globeOf(svg), /class="explore-ring[^"]*"/g);
-    expect(rings).toBe(exploreCount(list));
-    expect(texts(svg)).toContain(String(rings));
-    const c = stateCounts(states);
-    expect(c.one + c.neither).toBe(rings);
-    expect(count(globeOf(svg), /data-state="one"/g)).toBe(c.one);
-    expect(count(globeOf(svg), /data-state="neither"/g)).toBe(c.neither);
-  });
-
-  it('has no small globes, no outline shape and no dashed lines', () => {
-    const svg = svgOf();
-    expect(svg).not.toMatch(/id="pac"|id="pbc"/);
-    expect(svg).not.toMatch(/stroke-dasharray/);
-    expect(count(globeOf(svg), /<path d="M[^"]*Z" fill=/g)).toBe(0);
-  });
-
-  it.each(['story', 'feed'] as const)('%s: the legend shows a count for each kind of place', format => {
-    const svg = svgOf(format), c = stateCounts(states);
-    const legend = svg.slice(svg.indexOf('class="legend"'));
-    expect([...legend.matchAll(/class="legend-count"[^>]*>(\d+) </g)].map(m => Number(m[1]))).toEqual([c.together, c.one, c.neither]);
-    expect(texts(svg)).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'TO SHOW EACH OTHER', 'SOMEDAY']));
-  });
-
-  it('labels at most one place, a been-together star, and none with place names hidden', () => {
-    expect(count(svgOf(), /class="place-label"/g)).toBeLessThanOrEqual(1);
-    expect(world.featured?.state).toBe('together');
-    expect(count(svgOf('story', false), /class="place-label"/g)).toBe(0);
-  });
-
-  it('zero rings: "Every place, explored together", no highlight line', () => {
-    const doneStates = placeStates({ ...args, went: list.map(e => e.place.id) });
-    const done = buildWorld(ravi.places, tara.places, { states: doneStates });
-    const svg = svgOf('story', true, done, doneStates);
-    expect(count(svg, /class="explore-ring/g)).toBe(0);
-    expect(texts(svg)).toContain('EVERY PLACE, EXPLORED TOGETHER');
-  });
-
-  it('a Just met game: markers and counts line up', () => {
-    const jm = setFor(0);
-    const aanya = person('Aanya', 0, 0, [jaipur, mumbai, undefined, undefined, undefined, undefined, undefined, undefined, kyoto]);
-    const kabir = person('Kabir', 1, 0, [mumbai, goa]);
-    const a: StateArgs = { tier: 0, questions: jm, a: aanya, b: kabir, been: {}, went: [] };
-    const st = placeStates(a), w = buildWorld(aanya.places, kabir.places, { states: st });
-    const l = exploreList(a);
-    const svg = svgOf('story', true, w, st);
-    expect(count(globeOf(svg), /class="explore-ring[^"]*"/g)).toBe(exploreCount(l));
-    expect(l.map(e => e.place.name)).toEqual(['Jaipur', 'Goa', 'Kyoto']);
-  });
-});

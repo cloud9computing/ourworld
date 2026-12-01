@@ -6,10 +6,7 @@ import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
 import { exploreList, placeStates, stateCounts, togetherPlaces } from './lib/explore';
 import { centreOf } from './lib/shape/fit';
-import { slerp, toLatLon, vec, type LatLon } from './lib/shape/geo';
 
-/** A point part of the way from a to b along the great circle (b itself without a). */
-const towards = (a: LatLon | undefined, b: LatLon, t: number): LatLon => (a ? toLatLon(slerp(vec(a), vec(b), t)) : b);
 import { World } from './screens/World';
 import { Picks } from './screens/Picks';
 import { pickOrder, type Decision } from './lib/picks';
@@ -262,13 +259,11 @@ export function App() {
       const updated = !!(mine.sharedAt && mine.decidedAt && mine.sharedAt < mine.decidedAt);
       const onShared = () => setMine({ sharedAt: Date.now() });
       // the shared image's globe turns to the next stop once there's a decision
-      // turned most of the way from the middle of our world to the next stop: near the centre, the rest still readable
-      const modelFor = (d?: Decision) => (d ? buildWorld(people[0].places, people[1].places, { continentOf, mentions: mentions(people[0], people[1]), states, centre: towards(centre, d.place, 0.6) }) : worldModel!);
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world', opening: true }); }} />;
-      else if (view.kind === 'world') page = <World model={worldModel!} shareModel={modelFor(mine.decision)} names={names} states={states} explore={explore}
+      else if (view.kind === 'world') page = <World model={worldModel!} isAmbiguous={index.isAmbiguous} names={names} states={states} explore={explore}
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
         opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
         onWhereFirst={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
@@ -278,7 +273,7 @@ export function App() {
         const [first, second] = pickOrder([people[0], people[1]]);
         page = <Picks entries={explore} order={[first.name, second.name]} land={land} only={view.only}
           bot={g.bot ? g.partnerName : undefined}
-          share={{ modelFor: d => modelFor(d), names, states, counts: stateCounts(states), update: updated, onShared }}
+          share={{ names, states, counts: stateCounts(states), isAmbiguous: index.isAmbiguous, update: updated, onShared }}
           onDecided={decide} onBack={() => setView({ kind: 'world' })} onCancel={() => setView({ kind: 'world' })} />;
       }
       else page = <Explore list={explore} partner={g.partnerName}

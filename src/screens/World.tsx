@@ -28,12 +28,12 @@ const shareIcon = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><p
  * and what's next (the places still waiting, and "Where to first?"). Straight after the reveal it opens with the
  * merge, the tour and the count-up (section 3).
  */
-export function World({ model, shareModel, names, states, explore, together, round, land, centre, opening, decision, update,
+export function World({ model, names, states, explore, together, round, land, centre, opening, decision, update, isAmbiguous,
   onOpened, onWhereFirst, onOnlyOne, onPickAgain, onList, onPlayAgain, onShared }: {
   model: WorldModel;
-  /** The model for the shared image: turned to the next stop once there's a decision. */
-  shareModel: WorldModel;
   names: [string, string]; states: MergedPlace[]; explore: ExploreEntry[];
+  /** Whether a place name needs its country on the shared post ("Victoria, Canada"). */
+  isAmbiguous: (c: City) => boolean;
   together: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
   /** Play the opening (only straight after the reveal). */
   opening: boolean;
@@ -182,11 +182,14 @@ export function World({ model, shareModel, names, states, explore, together, rou
           </div>
         </section>
       )}
-      {sheet && <ShareSheet model={shareModel} names={names} explore={explore} counts={counts} decision={decision} land={land}
-        update={update} onClose={() => setSheet(false)} onShared={onShared} />}
+      {sheet && <ShareSheet names={names} explore={explore} markers={postMarkers(states)} counts={counts} decision={decision} land={land}
+        isAmbiguous={isAmbiguous} update={update} onClose={() => setSheet(false)} onShared={onShared} />}
     </main>
   );
 }
+
+/** Every place as a marker on the shared post's globe. */
+export const postMarkers = (states: MergedPlace[]) => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, state: m.state }));
 
 /** The same prompt the reveal showed for the question that produced this place. */
 export function promptLine(e: { questionId?: number; ask: string }, round: number): string {

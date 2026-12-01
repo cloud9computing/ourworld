@@ -42,3 +42,15 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
     URL.revokeObjectURL(url);
   }
 }
+
+let monoFace: Promise<void> | null = null;
+/** Space Mono for text drawn straight onto a canvas (the post's moving label, v14). */
+export function loadCanvasFonts(): Promise<void> {
+  monoFace ??= (async () => {
+    try {
+      const face = new FontFace('Post Mono', `url(${monoUrl})`);
+      document.fonts.add(await face.load());
+    } catch { /* falls back to the system monospace */ }
+  })();
+  return monoFace;
+}
