@@ -109,7 +109,7 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
     }
   }
 
-  // places: with states (the poster, v7) every place is ★ been together, ◉ one of you or ○ neither yet,
+  // places: with states (the poster, v7) every place is ★ been together, ◉ one of you or ○ a dream,
   // the same on every globe; without states (the quiz map) a white dot with a halo
   const ringCount = m.dots.filter(d => d.state === 'one' || d.state === 'neither').length;
   const many = ringCount > MANY_TO_EXPLORE;
@@ -141,7 +141,7 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
 
 /**
  * The three place markers (speclet v7): ★ been together (white star, pink glow), ◉ one of you (pink ring with a
- * solid white dot), ○ neither yet (empty pink ring). Rings knock out the shape's line behind them. `u` is the size unit. Rings on the large globe pulse on screen.
+ * solid white dot), ○ a dream (empty pink ring). Rings knock out the shape's line behind them. `u` is the size unit. Rings on the large globe pulse on screen.
  */
 export function markerSvg(state: 'together' | 'one' | 'neither', q: XY, u: number,
   o: { pulse?: boolean; many?: boolean; glowFilter?: string } = {}): string {

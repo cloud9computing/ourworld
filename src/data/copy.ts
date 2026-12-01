@@ -72,8 +72,13 @@ export const copy = {
   yours: 'Yours',
   toExplore: 'places still to explore in each other’s worlds',
   exploredAll: 'You’ve explored each other’s worlds. Time for new ones.',
-  nextLine: (place: string, origin: string) => `Next: ${place}, ${origin}`,
-  nextSomewhere: 'Next: somewhere new',
+  // v10: the poster speaks in the couple's voice, the same on the shared image and the in-app screen
+  posterCaption: 'Places still waiting for us',
+  // v10 highlight line (replaces "Next:")
+  bothDream: (place: string) => `We both dream of ${place}`,
+  waitingFor: (place: string, origin: string) => `Waiting for us: ${place}, ${origin}`,
+  placesWaiting: 'We have places waiting',
+  nextStopLine: (place: string) => `Next stop: ${place}`,
   yourPlacesToExplore: 'Your places to explore',
   weWent: 'We went',
   posterCta: 'What’s waiting in yours?',
@@ -98,8 +103,8 @@ export const copy = {
   /** The prompt for a place from the "places you love" list, which has no question of its own. */
   lovedPrompt: 'What do you love about it?',
   legendTogether: 'Been together',
-  legendOne: 'One of you',
-  legendNeither: 'Neither yet',
+  legendOne: 'To show each other',
+  legendNeither: 'Someday',
   altText: (places: number, toExplore: number) =>
     `A glowing pink shape joining ${places} places on a faded world map, with each partner's own world in silver, and ${toExplore} places still to explore`,
 };

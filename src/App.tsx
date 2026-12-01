@@ -59,6 +59,8 @@ export function App() {
   const [newest, setNewest] = useState<number | undefined>();
   // #single (or #bot): one person plays, and a bot answers as the partner
   const [solo, setSolo] = useState(false);
+  // v10: where the last spin landed, this session only (never saved): the poster's highlight becomes "Next stop"
+  const [spun, setSpun] = useState<{ gameId: string; place: string } | undefined>();
 
   useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the city list. Check your connection and reload.')); }, []);
   useEffect(() => { loadLand().then(setLand).catch(() => { /* the map is decoration until the reveal */ }); }, []);
@@ -250,13 +252,13 @@ export function App() {
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'poster', build: true }); }} />;
       else if (view.kind === 'globe') page = <ExploreGlobe entries={explore.filter(e => !e.went)} together={stateArgs ? togetherPlaces(stateArgs) : []}
         round={g.round} names={[people[0].name, people[1].name]} showNames={view.showNames} land={land} centre={centre} onBack={() => setView({ kind: 'poster' })}
-        onList={() => setView({ kind: 'explore' })} />;
+        onList={() => setView({ kind: 'explore' })} onSpun={place => setSpun({ gameId: g.gameId, place })} />;
       else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'poster' })} />;
       else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
-        build={view.kind === 'poster' && !!view.build} onBuilt={() => setView({ kind: 'poster' })}
+        build={view.kind === 'poster' && !!view.build} nextStop={spun?.gameId === g.gameId ? spun.place : undefined} onBuilt={() => setView({ kind: 'poster' })}
         onGlobe={showNames => setView({ kind: 'globe', showNames })}
         onBack={() => setView({ kind: 'home' })} onPlayAgain={startNew}
         onClear={() => { clearGame(); setG(null); setView({ kind: 'home' }); }} />;

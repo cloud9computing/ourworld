@@ -148,7 +148,9 @@ describe('poster (speclet v7)', () => {
 
   it.each(['story', 'feed'] as const)('%s: the legend is part of the image', format => {
     const t = texts(svgOf(format));
-    expect(t).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'ONE OF YOU', 'NEITHER YET']));
+    // the legend: been together, to show each other, someday ("Neither yet" is gone)
+    expect(t).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'TO SHOW EACH OTHER', 'SOMEDAY']));
+    expect(t).not.toContain('NEITHER YET');
   });
 
   it('labels at most one place, a been-together star, clear of every marker', () => {

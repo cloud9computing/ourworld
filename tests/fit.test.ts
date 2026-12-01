@@ -156,32 +156,63 @@ describe('nudging (v8 section 3)', () => {
   });
 });
 
-describe('outer outlines (v8 section 4)', () => {
+/** Does the closed polygon cross itself? */
+const selfIntersects = (poly: XY[]) => {
+  const cross = (a: XY, b: XY, c: XY, d: XY) => {
+    const o = (p: XY, q: XY, r: XY) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  };
+  const n = poly.length;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    if (cross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
+  }
+  return false;
+};
+
+describe('outlines that hug their places (v10 section 7)', () => {
   for (const [name, cp] of Object.entries({ INDIA, SPREAD, ONE_COUNTRY, ONE_PLACE, FAR_DREAM })) {
-    it(`${name}: each shape is convex and the large one contains both small ones`, () => {
+    it(`${name}: every outline is a simple shape that never crosses itself`, () => {
       const w = world(cp.a, cp.b);
-      const ours = corners(w, 'ours');
-      expect(isConvex(ours)).toBe(true);
-      for (const which of ['shapeA', 'shapeB'] as const) {
-        const small = corners(w, which);
-        if (small.length >= 3) expect(isConvex(small)).toBe(true);
-        for (const p of small) expect(inside(ours, p)).toBe(true);
+      for (const which of ['shapeA', 'shapeB', 'ours'] as const) {
+        const c = corners(w, which);
+        if (c.length >= 3) expect(selfIntersects(c)).toBe(false);
       }
-      // every place is inside its world's outline
-      for (const d of w.dots) expect(inside(ours, d.at!)).toBe(true);
     });
   }
+  it('digs in between distant clusters on the India-heavy couple', () => {
+    const w = world(INDIA.a, INDIA.b);
+    const c = corners(w, 'ours');
+    expect(c.length).toBeGreaterThan(hull(c).length); // not just the rubber band
+    expect(isConvex(c)).toBe(false);
+  });
+  it('stops only when no edge qualifies: no edge is 1.5 times the reach of an unused place (unless digging would cross)', () => {
+    for (const cp of [INDIA, SPREAD]) {
+      const w = world(cp.a, cp.b);
+      const c = corners(w, 'ours'), all = w.dots.map(d => d.at!);
+      const unused = all.filter(p => !c.some(q => q.x === p.x && q.y === p.y));
+      const len = (p: XY, q: XY) => Math.hypot(p.x - q.x, p.y - q.y);
+      c.forEach((a, i) => {
+        const b = c[(i + 1) % c.length];
+        let best: XY | undefined, bestD = Infinity;
+        for (const p of unused) { const d = Math.max(len(p, a), len(p, b)); if (d < bestD) { bestD = d; best = p; } }
+        if (!best || len(a, b) / bestD < 1.5) return;
+        // it qualified, so digging in must have crossed an existing edge
+        const tried = [...c.slice(0, i + 1), best, ...c.slice(i + 1)];
+        expect(selfIntersects(tried)).toBe(true);
+      });
+    }
+  });
+  it('keeps the plain outline for a world of three places', () => {
+    const w = world([['Lisbon', 'together'], ['Cairo', 'one']], [['Lisbon', 'together'], ['Tokyo', 'one']]);
+    expect(corners(w, 'ours')).toHaveLength(3);
+    expect(isConvex(corners(w, 'ours'))).toBe(true);
+  });
   it('draws only the marker for a world of one place, and a line for two', () => {
     const w = world(ONE_PLACE.a, ONE_PLACE.b);
     expect(w.shapeA.kind).toBe('dot');
     const two = world([['Lisbon', 'together']], [['Lisbon', 'together'], ['Madrid', 'one']]);
     expect(two.ours.kind).toBe('line');
-  });
-  it('makes inner places markers only, not corners', () => {
-    const w = world(INDIA.a, INDIA.b);
-    if (w.ours.kind !== 'loop') throw new Error('expected an outline');
-    expect(w.ours.order.length).toBeLessThan(w.dots.length);
-    expect(w.ours.order.map(o => (o as unknown as { name: string }).name)).not.toContain('Pune');
   });
 });
 

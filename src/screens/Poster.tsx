@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { buildWorld } from '../lib/shape/world';
-import { FORMATS, heroBox, posterSvg, type PosterFormat } from '../lib/shape/poster';
+import { FORMATS, cardBox, posterSvg, type PosterFormat } from '../lib/shape/poster';
 import { loadFontCss, svgToPng } from '../lib/assets';
 import { mentions, type Person } from '../state/people';
-import { exploreCount, nextToExplore, type ExploreEntry, type MergedPlace } from '../lib/explore';
+import { exploreCount, highlightLine, type ExploreEntry, type MergedPlace } from '../lib/explore';
 
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The build sequence (speclet v9, section 1), in ms from the last reveal card. */
@@ -15,12 +15,14 @@ const BUILD_MS = 7600, COUNT_AT = 5800, COUNT_MS = 800, SHORT_MS = 1200;
  * the two small globes, the large one drawing its outline, names, the number counting up, then the rest).
  * A tap skips to the end. Then two buttons: Share (a sheet with Story/Post) and "Where to first? →".
  */
-export function Poster({ a, b, land, continentOf, explore, states, build = false, onBuilt, onGlobe, onPlayAgain, onClear, onBack }: {
+export function Poster({ a, b, land, continentOf, explore, states, build = false, nextStop, onBuilt, onGlobe, onPlayAgain, onClear, onBack }: {
   a: Person; b: Person; land: ArrayLike<number>; continentOf: (cc: string) => string; explore: ExploreEntry[];
   /** Every place with its state (v7): the markers and the one shape per globe. */
   states: MergedPlace[];
   /** Play the build sequence (only straight after the reveal; never on reopening or coming back from the globe). */
   build?: boolean;
+  /** The place the last spin landed on, this session only (v10): the highlight becomes "Next stop: …". */
+  nextStop?: string;
   onBuilt?: () => void;
   /** Opens the explore globe; its share image follows the hide-names choice. */
   onGlobe: (showNames: boolean) => void;
@@ -38,11 +40,14 @@ export function Poster({ a, b, land, continentOf, explore, states, build = false
   // the poster's link opens the share landing page
   const link = `${location.origin}/s`;
   const names: [string, string] = [a.name, b.name];
-  const count = exploreCount(explore), next = nextToExplore(explore);
-  const ex = useMemo(() => ({ count, next: next && { name: next.place.name, origin: next.posterOrigin } }), [count, next]);
-  const opts = (f: PosterFormat) => ({ format: f, names, showNames, showPlace, explore: ex, land, link });
+  const count = exploreCount(explore);
+  const ex = useMemo(() => ({ count }), [count]);
+  const highlight = useMemo(() => highlightLine(explore, { showPlace, nextStop }), [explore, showPlace, nextStop]);
+  // what gets shared: with the footer and link
+  const opts = (f: PosterFormat) => ({ format: f, names, showNames, showPlace, explore: ex, highlight, land, link });
   const building = phase === 'build';
-  const preview = useMemo(() => posterSvg(model, { ...opts('story'), build: building }), [model, showNames, showPlace, ex, land, link, building]); // eslint-disable-line react-hooks/exhaustive-deps
+  // what the couple sees: the same poster, cropped to the safe area, with the number card and its pill
+  const preview = useMemo(() => posterSvg(model, { ...opts('story'), variant: 'screen', build: building }), [model, showNames, showPlace, ex, highlight, land, link, building]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = useCallback(() => { setPhase('done'); onBuilt?.(); }, [onBuilt]);
   useEffect(() => {
@@ -84,21 +89,20 @@ export function Poster({ a, b, land, continentOf, explore, states, build = false
     <main className={`screen poster ${phase === 'done' ? '' : `building ${phase}`}`}
       onClick={phase === 'done' ? undefined : finish}>
       {phase !== 'done' && <div className="pb-title" aria-live="polite"><h2 className="display">{copy.thisIsOurWorld}</h2></div>}
-      <div className="topbar"><button className="link" onClick={onBack}>← Back</button><span className="eyebrow pink">Your poster</span></div>
-      <div className="poster-preview story" ref={art}>
+      <div className="topbar"><button className="link" onClick={onBack}>← Back</button><span /></div>
+      <div className="poster-preview story in-app" ref={art}>
         <div role="img" aria-label={copy.altText(model.counts.places, count)}
           dangerouslySetInnerHTML={{ __html: preview.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto" ') }} />
         {count > 0 && phase === 'done' && (() => {
-          const box = heroBox('story');
-          // a shortcut to the globe, with no hint text (v9)
-          return <button className="hero-tap" aria-label={`${count} ${copy.toExplore}`} onClick={() => onGlobe(showNames)}
+          const box = cardBox();
+          // v10: the whole number card, pill included, opens the explore globe
+          return <button className="hero-tap" aria-label={`${count} ${copy.toExplore}. ${copy.whereFirst}`} onClick={() => onGlobe(showNames)}
             style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} />;
         })()}
       </div>
       {error && <p className="error">{error}</p>}
       <div className="poster-actions">
         <button className="primary" onClick={() => setSheet(true)}>{copy.share}</button>
-        {count > 0 && <button className="secondary" onClick={() => onGlobe(showNames)}>{copy.whereFirst}</button>}
       </div>
       <div className="row foot-links">
         <button className="link" onClick={onPlayAgain}>{copy.playAgain}</button>

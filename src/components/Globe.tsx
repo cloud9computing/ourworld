@@ -152,7 +152,7 @@ export const Globe = forwardRef<GlobeHandle, {
         ctx.globalAlpha = v.opacity * (0.55 + 0.45 * d) * (pin.big ? 1 : 0.88);
         ctx.strokeStyle = LOOK.pink; ctx.lineWidth = pin.big ? 2.4 : 2;
         ctx.beginPath(); ctx.arc(px, py, base * s, 0, Math.PI * 2); ctx.stroke();
-        // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (neither yet) stays hollow
+        // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (a dream) stays hollow
         if (pin.one) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill(); }
         if (pin.id === sel) { ctx.globalAlpha = v.opacity * 0.25; ctx.fillStyle = LOOK.pink; ctx.beginPath(); ctx.arc(px, py, base * 2.2, 0, Math.PI * 2); ctx.fill(); }
       }

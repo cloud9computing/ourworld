@@ -283,3 +283,7 @@ form { display: grid; gap: 18px; }
 .eg-head { grid-template-columns: auto 1fr auto !important; gap: 8px; }
 .eg-luck { display: grid; gap: 8px; margin-top: 4px; padding-bottom: env(safe-area-inset-bottom); }
 @media (prefers-reduced-motion: reduce) { .building .pb, .building .pb-ghost, .building .mk-in { animation: none !important; opacity: 1; } }
+
+/* v10: the in-app poster is the screen itself, not a framed picture of the image */
+.poster-preview.in-app { border: 0; border-radius: 0; max-width: 460px; margin: 0 -8px; width: calc(100% + 16px); }
+.poster-preview.in-app .hero-tap { border-radius: 18px; }
