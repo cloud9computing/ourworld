@@ -17,11 +17,6 @@ export type PosterOptions = {
   showNames: boolean;
   /** The one place name on the poster, on the featured star, and the place in the "Next" line. Off hides both. */
   showPlace: boolean;
-  /**
-   * On screen only (never in the exported image): the poster builds itself (speclet v9). Each part is tagged so
-   * CSS can bring it in on the timeline; the silver shapes slide into the large globe and the pink outline draws.
-   */
-  build?: boolean;
   /** Places still to explore (the ◉ and ○ places). */
   explore: { count: number };
   /** The highlight line (v10 section 5; from lib/explore highlightLine). None: no line. */
@@ -49,23 +44,20 @@ const serif = (x: number, y: number, text: string, size: number, fill: string = 
 /**
  * Where everything sits (v10 section 2). On the 1080 x 1920 story, everything that matters is inside y = 250 to
  * 1670: Instagram covers the top and bottom 250 px. The post (1080 x 1350) drops the small globes.
- * `card` is the in-app number card (screen variant only).
  */
 export const LAYOUT = {
   story: {
     names: 335, small: { r: 100, cy: 500, ax: 330, bx: 750, label: 640 }, big: { cy: 950, r: 270 }, legend: 1268,
     hero: 1420, caption: 1466, captionGap: 32, highlight: 1562, footer: 1636,
-    card: { x: 190, y: 1286, w: 700, h: 270, pill: 1515 }, appHighlight: 1612,
   },
   feed: {
     names: 150, small: undefined, big: { cy: 540, r: 300 }, legend: 912,
     hero: 1050, caption: 1094, captionGap: 30, highlight: 1172, footer: 1252,
-    card: { x: 190, y: 922, w: 700, h: 270, pill: 1151 }, appHighlight: 1250,
   },
 } as const;
 
 /** The in-app screen shows the story layout cropped tight around its content, from the names to the highlight line. */
-export const SCREEN_VIEW = { y: 255, h: 1385 };
+export const SCREEN_VIEW = { y: 255, h: 1345 };
 
 export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const { w: W, h: H } = FORMATS[o.format];
@@ -90,7 +82,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   }
 
   const exploring = o.explore.count > 0;
-  const part = (name: string) => (o.build ? `<g class="pb pb-${name}">` : '<g>');
+  const part = (_name: string) => '<g>';
 
   // 1. names: "Aanya & Kabir", one line, shrinking for long names
   const plainTitle = copy.ourWorld;
@@ -118,10 +110,8 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
 
   // 3. the large globe: every place in either world, one shape, ★ ◉ ○ markers, ticks, at most one label
   s += part('big');
-  s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po', drawIn: o.build });
+  s += chartSvg(m, { cx: W / 2, cy: L.big.cy, r: L.big.r, land: o.land, mode: 'ours', view: m.view, ticks: true, dreams: false, id: 'po' });
   s += `</g>`;
-  // building: ghosts of the two silver shapes slide down from the small globes into the large one
-  if (o.build && small) s += ghost(m, 'shapeA', small.ax, small.cy, small.r, W / 2, L.big.cy, L.big.r) + ghost(m, 'shapeB', small.bx, small.cy, small.r, W / 2, L.big.cy, L.big.r);
   s += part('rest');
   if (o.showPlace && m.featured) s += placeLabel(m, L.big, W);
   // 4. the legend: small and faint, a key to the picture
@@ -132,11 +122,6 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const hero = String(exploring ? o.explore.count : m.counts.places);
   const heroSize = story ? 150 : 140;
   const heroText = serif(W / 2, L.hero, hero, heroSize, LOOK.pink);
-  if (app && exploring) {
-    // the in-app number card: a soft pink outline around the number, caption and pill (tappable on screen)
-    const c = L.card;
-    s += part('rest') + `<rect class="number-card" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="28" fill="${LOOK.pink}" fill-opacity=".05" stroke="${LOOK.pink}" stroke-opacity=".35" stroke-width="2"/></g>`;
-  }
   s += part('hero');
   s += heroText.replace('<text ', '<text filter="url(#heroGlow)" fill-opacity=".7" ');
   s += heroText.replace('<text ', `<text class="hero-num" data-n="${hero}" `);
@@ -146,18 +131,11 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   s += part('rest');
   const caption: readonly string[] = [exploring ? copy.posterCaption : copy.exploredTogether];
   caption.forEach((line, i) => { s += mono(W / 2, L.caption + i * L.captionGap, line, 20, 'fill-opacity=".9"'); });
-  if (app && exploring) {
-    const c = L.card;
-    // the "Where to first? →" pill inside the card
-    const pw = 260, ph = 54;
-    s += `<rect class="pill" x="${W / 2 - pw / 2}" y="${c.pill - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
-    s += `<text x="${W / 2}" y="${c.pill + 9}" text-anchor="middle" font-family="Inter, sans-serif" font-size="26" font-weight="600" fill="${LOOK.pink}">${esc(copy.whereFirst)}</text>`;
-  }
   const line = o.highlight;
   if (exploring && line) {
     let size = story ? 40 : 36;
     while (size > 22 && serifWidth(line, size) > W - 160) size -= 2;
-    s += serif(W / 2, app && exploring ? L.appHighlight : L.highlight, esc(line), size);
+    s += serif(W / 2, L.highlight, esc(line), size);
   }
   if (!app) {
     // one quiet line: the couple asking their friends, then the link in small pink monospace (no pill)
@@ -169,15 +147,6 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   }
   s += `</g>`;
   return s + `</svg>`;
-}
-
-/** A silver shape, drawn at the large globe's size, that starts over its small globe (CSS moves it, v9). */
-function ghost(m: WorldModel, which: 'shapeA' | 'shapeB', sx: number, sy: number, sr: number, bx: number, by: number, br: number): string {
-  const shape = m[which];
-  if (shape.kind !== 'loop' && shape.kind !== 'line') return '';
-  const d = 'M' + shape.path.map(p => `${(bx + p.x * br).toFixed(1)} ${(by + p.y * br).toFixed(1)}`).join(' L') + (shape.kind === 'loop' ? ' Z' : '');
-  const style = `--dx:${(sx - bx).toFixed(0)}px;--dy:${(sy - by).toFixed(0)}px;--s:${(sr / br).toFixed(3)};transform-origin:${bx}px ${by}px`;
-  return `<path class="pb-ghost" style="${style}" d="${d}" fill="none" stroke="${LOOK.silver}" stroke-width="2.5" stroke-linejoin="round"/>`;
 }
 
 /**
@@ -237,8 +206,3 @@ function legend(cx: number, y: number, size: number): string {
   return out + `</g>`;
 }
 
-/** The in-app number card, as fractions of the on-screen poster (story, cropped to SCREEN_VIEW): the tap target (v10). */
-export function cardBox(): { left: number; top: number; width: number; height: number } {
-  const c = LAYOUT.story.card, W = FORMATS.story.w;
-  return { left: c.x / W, top: (c.y - SCREEN_VIEW.y) / SCREEN_VIEW.h, width: c.w / W, height: c.h / SCREEN_VIEW.h };
-}

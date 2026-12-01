@@ -6,7 +6,7 @@ import { connectingFact } from '../lib/reveal/facts';
 import { alreadyShared, beenKey, exploreCount, exploreList, stateLookup } from '../lib/explore';
 import type { City, CityIndex } from '../lib/places/index';
 import { buildWorld } from '../lib/shape/world';
-import { cardCropSvg } from '../lib/shape/chart';
+import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
 import { Chart } from '../components/Chart';
 import type { Person } from '../state/people';
 
@@ -19,7 +19,6 @@ type Step =
   | { kind: 'more' };
 
 const IN_WORLD = new Set(['past', 'us', 'mine', 'show', 'backTo']);
-const vibrate = () => { try { navigator.vibrate?.(30); } catch { /* not supported */ } };
 
 export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep }: {
   a: Person; b: Person; tier: Tier; round: number; questions: number[]; index: CityIndex; land: ArrayLike<number>;
@@ -108,7 +107,7 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   let body: JSX.Element;
   let ready = true;
   const card = (label: string, city: City | undefined, sub?: string, cls = '') =>
-    <Card label={label} city={city} sub={sub} land={land} state={city ? stateOf(city) : undefined} cls={cls} />;
+    <PlaceCard label={label} city={city} sub={sub} land={land} state={city ? stateOf(city) : undefined} cls={cls} />;
 
   if (step.kind === 'intro') {
     body = (<div className="reveal-intro">
@@ -224,14 +223,6 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   );
 }
 
-/** v11 section 4: "ASK RAM" / "Who was there with you?" — the label says who to ask, so the prompt has no prefix. */
-function PromptCard({ ask, text }: { ask: string; text: string }) {
-  return (<div className="prompt-card">
-    <span className="prompt-label">{copy.askLabel(ask)}</span>
-    <p className="prompt-text">{text}</p>
-  </div>);
-}
-
 function PairOutcome({ q, m, a, b, ca, cb, index, round }: {
   q: BankQuestion; m: ReturnType<typeof classify>; a: Person; b: Person; ca?: City; cb?: City; index: CityIndex; round: number;
 }) {
@@ -303,20 +294,5 @@ function Flip({ shown, prompt, enabled, onFlip, children }: { shown: boolean; pr
         <div className="face front">{children}</div>
       </div>
     </button>
-  );
-}
-
-function Card({ label, city, sub, land, state, cls = '' }: {
-  label: string; city?: City; sub?: string; land: ArrayLike<number>; state?: 'together' | 'one' | 'neither'; cls?: string;
-}) {
-  const crop = useMemo(() => (city ? cardCropSvg(city, land, state ?? 'one') : ''), [city, land, state]);
-  return (
-    <div className={`card ${cls}`}>
-      <div className="crop" dangerouslySetInnerHTML={{ __html: crop }} />
-      <span className="who">{label}</span>
-      {city
-        ? <><span className="city">{city.name}</span><span className="country">{city.country}{sub && <span className="whose"> · {sub}</span>}</span></>
-        : <span className="country">Skipped</span>}
-    </div>
   );
 }

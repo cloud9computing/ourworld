@@ -25,11 +25,11 @@ describe('the highlight line (v10 section 5)', () => {
   it('otherwise the first place to explore, with where it came from', () => {
     expect(highlightLine([list[0], list[2]], { showPlace: true })).toBe('Waiting for us: Chennai, where Kabir was happiest as a kid');
   });
-  it('becomes "Next stop" after a spin', () => {
-    expect(highlightLine(list, { showPlace: true, nextStop: 'Bali' })).toBe('Next stop: Bali');
+  it('becomes "Next stop" once decided', () => {
+    expect(highlightLine(list, { showPlace: true, decision: { place: { ...list[0].place, name: 'Bali' }, how: 'globe' } })).toBe('Next stop: Bali · the globe decided');
   });
   it('names no place when place names are hidden', () => {
-    expect(highlightLine(list, { showPlace: false, nextStop: 'Bali' })).toBe('We have places waiting');
+    expect(highlightLine(list, { showPlace: false, decision: { place: list[0].place, how: 'same' } })).toBe('We have places waiting');
   });
   it('is left out when nothing is left to explore', () => {
     expect(highlightLine([E(goa, false, 'x', true)], { showPlace: true })).toBeUndefined();
@@ -84,11 +84,10 @@ describe('poster layout (v10 sections 2 and 3)', () => {
     }
     expect(texts(make('image', 'feed')).map(x => x.t)).not.toContain('Aanya’s world');
   });
-  it('in-app screen: the same words as the image, plus the number card with its pill, no footer or link', () => {
+  it('in-app screen: the same words as the image, with no footer or link (v12: no card or pill)', () => {
     const s = make('screen'), t = texts(s).map(x => x.t);
-    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto', 'Where to first? →']));
-    expect(s).toContain('class="number-card"');
-    expect(s).toContain('class="pill"');
+    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto']));
+    expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
     expect(t).not.toContain(copy.posterCta);
     expect(s).not.toContain('ourworld.example');
   });
@@ -98,9 +97,8 @@ describe('poster layout (v10 sections 2 and 3)', () => {
       expect(t.join(' | '), v).not.toMatch(/\b(you|your|you’re)\b/i);
     }
   });
-  it('nothing left to explore: no card, no pill, no highlight line', () => {
+  it('nothing left to explore: the places explored together, no highlight line', () => {
     const s = make('screen', 'story', 0);
-    expect(s).not.toMatch(/number-card|class="pill"/);
     expect(texts(s).map(x => x.t)).toContain(copy.exploredTogether.toUpperCase());
   });
   it('drops the stats line and the separate world title', () => {
@@ -111,6 +109,14 @@ describe('poster layout (v10 sections 2 and 3)', () => {
 
 describe('copy review (v10 section 1)', () => {
   const sample = (v: unknown): string => typeof v === 'function' ? String((v as (...a: unknown[]) => unknown)('Aanya', 'Kabir', 'Goa')) : Array.isArray(v) ? v.join(' ') : String(v);
+  it('speaks as the couple: no "you/your" for the two of them (v12 section 1)', () => {
+    // lines for one named partner, prompts one partner asks the other, and the shared image's footer to friends
+    const ONE_PERSON = new Set(['invited', 'haveYouBeen', 'tapToSee', 'lovedPrompt', 'posterCta', 'yours', 'showYours']);
+    for (const [k, v] of Object.entries(copy)) {
+      if (ONE_PERSON.has(k)) continue;
+      expect(sample(v), k).not.toMatch(/\b(you|your|you’re|you’ve|you’ll|you’d)\b/i);
+    }
+  });
   it('never calls the couple "them" or "they"', () => {
     for (const [k, v] of Object.entries(copy)) expect(sample(v), k).not.toMatch(/\b(they|them|their)\b/i);
   });

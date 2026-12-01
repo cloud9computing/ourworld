@@ -30,7 +30,7 @@ export function Landing({ land, status, share, onStart, onScanInvite, onContinue
         <button className="secondary" onClick={onStart}>Play again</button>
       </>}
       {status === 'finished' && <>
-        <button className="primary" onClick={onPoster}>See our poster</button>
+        <button className="primary" onClick={onPoster}>See our world</button>
         <button className="secondary" onClick={onStart}>Play again</button>
       </>}
       <button className="link center" onClick={onScanInvite}>{copy.haveInvite}</button>

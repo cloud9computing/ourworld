@@ -76,8 +76,8 @@ describe('places to explore (the ◉ and ○ places)', () => {
 
   it('words each origin type', () => {
     const by = (n: string) => list.find(e => e.place.name === n)!;
-    expect(by('Kyoto').origin).toBe('you both dream of it');
-    expect(by('Kyoto').posterOrigin).toBe('where you both want to go');
+    expect(by('Kyoto').origin).toBe('we both dream of it'); // v12: the couple's voice
+    expect(by('Kyoto').posterOrigin).toBe('where we both want to go');
     expect(by('Chennai').origin).toBe('where Ravi was happiest as a kid');
     expect(by('Goa').origin).toBe('the food Ravi would go back for');
     expect(by('Reykjavik').origin).toBe('on Ravi’s secret wishlist');

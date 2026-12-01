@@ -8,7 +8,7 @@ export function Join({ from, suggested, onJoin }: { from: string; suggested: str
       <p className="eyebrow center">You’re invited</p>
       <h2 className="question center">{copy.invited(from)}</h2>
       <ol className="rules">
-        <li><span>1</span><div><strong>12 questions</strong><p>About places in your lives. Takes 5 minutes.</p></div></li>
+        <li><span>1</span><div><strong>12 questions</strong><p>About the places in our lives. Takes 5 minutes.</p></div></li>
         <li><span>2</span><div><strong>On your own</strong><p>Answer privately. No peeking, no hints.</p></div></li>
         <li><span>3</span><div><strong>Then swap</strong><p>{copy.joinRule3}</p></div></li>
       </ol>

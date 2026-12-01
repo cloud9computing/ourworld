@@ -65,27 +65,42 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     break;
   }
   if (process.env.REDUCED) {
-    // v9 reduced motion: "This is our world" for about a second, then the finished poster
-    await page.locator('main.poster.building.short').waitFor({ timeout: 5000 });
+    // v12 reduced motion: a one-second fade straight to the settled "This is our world"
+    await page.locator('main.world.ph-short').waitFor({ timeout: 5000 });
     const t0 = Date.now();
-    await page.locator('main.poster:not(.building)').waitFor({ timeout: 3000 });
-    console.log(`reduced motion: short version, finished after ${Date.now() - t0} ms`);
+    await page.locator('main.world.ph-done').waitFor({ timeout: 3000 });
+    console.log(`reduced motion: short version, settled after ${Date.now() - t0} ms`);
   } else {
-    // v9: a tap during the build skips straight to the finished poster
-    await page.locator('main.poster.building').waitFor({ timeout: 5000 });
+    // v12: a tap during the opening skips straight to the settled screen
+    await page.locator('main.world.ph-dim, main.world.ph-title').first().waitFor({ timeout: 5000 });
     await page.waitForTimeout(1200);
     await page.mouse.click(195, 400);
-    await page.locator('main.poster:not(.building)').waitFor({ timeout: 1500 });
-    console.log('tap skipped the build');
+    await page.locator('main.world.ph-done').waitFor({ timeout: 1500 });
+    console.log('tap skipped the opening');
   }
-  await page.locator('.poster-preview svg').waitFor();
-  await page.screenshot({ path: path.join(OUT, 'single-03-poster.png'), fullPage: true });
+  await page.waitForTimeout(900); // the globe fades in
+  await page.screenshot({ path: path.join(OUT, 'single-03-world.png') });
   const played = await page.evaluate(() => localStorage.getItem('ourworld.played'));
   if (played) throw new Error('a single-player game counted as a played game');
-  if (await page.getByRole('button', { name: 'Where to first? →' }).count()) {
-    await page.getByRole('button', { name: 'Where to first? →' }).click();
-    await page.locator('canvas.globe').waitFor();
-    console.log('globe rings:', await page.locator('.globe-pin').count());
+  console.log('markers on the globe:', await page.locator('.globe-pin').count());
+  // the bot is the invited partner, so it picks first, by itself
+  const where = page.getByRole('button', { name: 'Where to first?' });
+  if (await where.count()) {
+    await where.click();
+    await page.getByText('Sam’s pick is locked').waitFor();
+    await page.getByRole('button', { name: 'I’m Ravi, my turn' }).click();
+    await page.locator('.pick-row').first().click();
+    await page.getByRole('button', { name: /^Lock in / }).click();
+    await page.getByRole('button', { name: 'Show our picks' }).click();
+    await page.locator('.hero-line, .reveal-q').first().waitFor();
+    if (await page.getByText('Two good ideas').count()) {
+      await page.getByRole('button', { name: 'Go with this one' }).first().click();
+      console.log('picks differed; chose:', await page.locator('.hero-line').textContent(), '|', await page.locator('.sub').first().textContent());
+    } else console.log('picks matched:', await page.locator('.hero-line').textContent());
+    await page.getByRole('button', { name: 'Make our poster' }).click();
+    const line = (await page.locator('.poster-preview svg text').allTextContents()).find(t => t.startsWith('Next stop:'));
+    console.log('poster:', line);
+    if (!line) throw new Error('the poster should carry the decision');
   }
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');
