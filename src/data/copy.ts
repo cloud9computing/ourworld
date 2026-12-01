@@ -103,8 +103,8 @@ export const copy = {
   /** The prompt for a place from the "places you love" list, which has no question of its own. */
   lovedPrompt: 'What do you love about it?',
   legendTogether: 'Been together',
-  legendOne: 'One of us',
-  legendNeither: 'Dreams',
+  legendOne: 'To show each other',
+  legendNeither: 'Someday',
   altText: (places: number, toExplore: number) =>
     `A glowing pink shape joining ${places} places on a faded world map, with each partner's own world in silver, and ${toExplore} places still to explore`,
 };

@@ -75,14 +75,14 @@ describe('poster layout (v10 sections 2 and 3)', () => {
   it('shared image: the footer with the link, nothing tappable', () => {
     for (const f of ['story', 'feed'] as const) {
       const s = make('image', f), t = texts(s).map(x => x.t);
-      expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'ONE OF US', 'DREAMS', 'We both dream of Kyoto', 'What’s waiting in yours?', 'ourworld.example/s']));
+      expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto', 'What’s waiting in yours?', 'ourworld.example/s']));
       expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
     }
     expect(texts(make('image', 'feed')).map(x => x.t)).not.toContain('Aanya’s world');
   });
   it('in-app screen: the same words as the image, plus the number card with its pill, no footer or link', () => {
     const s = make('screen'), t = texts(s).map(x => x.t);
-    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'ONE OF US', 'DREAMS', 'We both dream of Kyoto', 'Where to first? →']));
+    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto', 'Where to first? →']));
     expect(s).toContain('class="number-card"');
     expect(s).toContain('class="pill"');
     expect(t).not.toContain(copy.posterCta);

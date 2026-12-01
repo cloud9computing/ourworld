@@ -221,7 +221,7 @@ export function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: num
   return '';
 }
 
-/** "★ BEEN TOGETHER  ◉ ONE OF US  ○ DREAMS", drawn with the real markers (v10). */
+/** "★ BEEN TOGETHER  ◉ TO SHOW EACH OTHER  ○ SOMEDAY", drawn with the real markers. */
 function legend(cx: number, y: number, size: number): string {
   const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', copy.legendOne], ['neither', copy.legendNeither]];
   const charW = size * 0.6 + size * 0.28, u = size / 7, markerW = u * 11, gapIn = size * 0.6, sep = size * 2.2;

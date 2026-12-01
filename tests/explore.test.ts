@@ -148,8 +148,8 @@ describe('poster (speclet v7)', () => {
 
   it.each(['story', 'feed'] as const)('%s: the legend is part of the image', format => {
     const t = texts(svgOf(format));
-    // v10: the shared image is the couple speaking ("one of us"); "Dreams" replaces "Neither yet"
-    expect(t).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'ONE OF US', 'DREAMS']));
+    // the legend: been together, to show each other, someday ("Neither yet" is gone)
+    expect(t).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'TO SHOW EACH OTHER', 'SOMEDAY']));
     expect(t).not.toContain('NEITHER YET');
   });
 
