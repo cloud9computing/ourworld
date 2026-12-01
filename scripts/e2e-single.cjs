@@ -97,10 +97,16 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
       await page.getByRole('button', { name: 'Go with this one' }).first().click();
       console.log('picks differed; chose:', await page.locator('.hero-line').textContent(), '|', await page.locator('.sub').first().textContent());
     } else console.log('picks matched:', await page.locator('.hero-line').textContent());
-    await page.getByRole('button', { name: 'Make our poster' }).click();
-    const line = (await page.locator('.poster-preview svg text').allTextContents()).find(t => t.startsWith('Next stop:'));
-    console.log('poster:', line);
-    if (!line) throw new Error('the poster should carry the decision');
+    // v13: share our next stop straight from the result: the image leads with it
+    await page.getByRole('button', { name: 'Share our next stop' }).click();
+    await page.locator('.sheet .format img').first().waitFor();
+    const img = decodeURIComponent((await page.locator('.format img').first().getAttribute('src')).split(',')[1]);
+    const line = (img.match(/class="next-stop"[^>]*>([^<]+)</) || [])[1];
+    console.log('shared image:', line);
+    if (!line || !line.startsWith('Next stop:')) throw new Error('the shared image should lead with the next stop');
+    await page.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
+    await page.getByRole('button', { name: 'Back to our world' }).click();
+    await page.locator('.w-next').waitFor();
   }
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');

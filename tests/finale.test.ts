@@ -1,11 +1,9 @@
 // Speclet v12: the final payoff — secret picks, the decision and the poster's highlight line.
 import { describe, expect, it } from 'vitest';
 import { setFor } from '../src/data/bank';
-import { distanceLine, highlightLine, type ExploreEntry } from '../src/lib/explore';
+import { distanceLine, nextStopLines, type ExploreEntry } from '../src/lib/explore';
 import { comparePicks, decideBetween, globeChoice, pickOrder, type Pick } from '../src/lib/picks';
 import { promptLine } from '../src/screens/World';
-import { posterSvg } from '../src/lib/shape/poster';
-import { buildWorld } from '../src/lib/shape/world';
 import type { City } from '../src/lib/places/index';
 
 let id = 1;
@@ -39,28 +37,15 @@ describe('secret picks (v12 section 5)', () => {
   });
 });
 
-describe('the poster highlight line (v12 section 7)', () => {
+describe('after a decision, the next stop leads (v13 section 4)', () => {
   const sam: Pick = { who: 'Sam', place: lisbon }, ram: Pick = { who: 'Ram', place: kyoto };
-  it('names the decision', () => {
-    expect(highlightLine(entries, { showPlace: true, decision: { place: kyoto, how: 'same' } })).toBe('Next stop: Kyoto · we both picked it');
-    expect(highlightLine(entries, { showPlace: true, decision: decideBetween(sam, ram, 'chosen', sam) })).toBe('Next stop: Lisbon · we chose it together');
-    expect(highlightLine(entries, { showPlace: true, decision: decideBetween(sam, ram, 'globe', sam) })).toBe('Next stop: Lisbon · the globe decided');
+  it('says how it was decided', () => {
+    expect(nextStopLines({ place: kyoto, how: 'same' }, true)).toEqual({ hero: 'Next stop: Kyoto', sub: 'We both picked it. Without a word.' });
+    expect(nextStopLines(decideBetween(sam, ram, 'chosen', sam), true)).toEqual({ hero: 'Next stop: Lisbon', sub: 'We chose it together.' });
+    expect(nextStopLines(decideBetween(sam, ram, 'globe', sam), true)).toEqual({ hero: 'Next stop: Lisbon', sub: 'The globe decided.' });
   });
-  it('before a decision: the shared dream, or the first place waiting', () => {
-    expect(highlightLine(entries, { showPlace: true })).toBe('We both dream of Kyoto');
-    expect(highlightLine([entries[1]], { showPlace: true })).toBe('Waiting for us: Chennai, where Ram was happiest as a kid');
-  });
-  it('never names a place when place names are hidden', () => {
-    expect(highlightLine(entries, { showPlace: false, decision: { place: kyoto, how: 'same' } })).toBe('We have places waiting');
-  });
-  it('puts the decision on the shared image and the in-app poster alike', () => {
-    const w = buildWorld({ name: 'A', visited: [goa, chennai], dreams: [kyoto] }, { name: 'B', visited: [goa], dreams: [kyoto] });
-    const line = highlightLine(entries, { showPlace: true, decision: { place: kyoto, how: 'same' } });
-    for (const variant of ['image', 'screen'] as const) {
-      const s = posterSvg(w, { format: 'story', variant, names: ['Ram', 'Sam'], showNames: true, showPlace: true, explore: { count: 2 }, highlight: line, land: [], link: 'https://x.example/s' });
-      expect(s).toContain('Next stop: Kyoto · we both picked it');
-      expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
-    }
+  it('names no place when place names are hidden', () => {
+    expect(nextStopLines({ place: kyoto, how: 'same' }, false).hero).toBe('Next stop: somewhere new');
   });
 });
 

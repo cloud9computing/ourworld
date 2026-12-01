@@ -219,6 +219,19 @@ async function answerAll(page, cities, shots) {
   const shownCount = Number(await ravi.locator('.w-number').textContent());
   console.log(`this is our world: ${markers.length} markers (${markers.filter(s => s === 'together').length} ★, ${markers.filter(s => s === 'one').length} ◉, ${markers.filter(s => s === 'neither').length} ○), ${shownCount} waiting`);
   if (waiting !== shownCount) throw new Error(`the card says ${shownCount}, the globe has ${waiting} ◉ and ○`);
+  // v13: the legend counts each kind of place, ◉ + ○ is the hero number, and each item filters the globe
+  const legendCounts = await ravi.locator('.w-filter .w-count').allTextContents();
+  console.log('legend counts:', (await ravi.locator('.w-legend').innerText()).replace(/\s+/g, ' '));
+  if (Number(legendCounts[1]) + Number(legendCounts[2]) !== shownCount) throw new Error(`◉ + ○ (${legendCounts}) should equal ${shownCount}`);
+  const filters = ravi.locator('.w-filter');
+  await filters.nth(1).click();
+  if (await filters.nth(1).getAttribute('aria-pressed') !== 'true') throw new Error('filter did not turn on');
+  await ravi.waitForTimeout(300); await shot(ravi, '11a-filter.png');
+  await filters.nth(2).click();
+  if (await filters.nth(1).getAttribute('aria-pressed') !== 'false' || await filters.nth(2).getAttribute('aria-pressed') !== 'true') throw new Error('filters should switch, one at a time');
+  await filters.nth(2).click();
+  if ((await filters.evaluateAll(b => b.filter(x => x.getAttribute('aria-pressed') === 'true').length)) !== 0) throw new Error('tapping again should clear the filter');
+  console.log('legend filters: on, switch, off');
   // any marker opens its card, ★ included
   await ravi.locator('.globe-pin[data-state="together"]').first().dispatchEvent('click');
   await ravi.locator('.w-place').waitFor();
@@ -226,8 +239,8 @@ async function answerAll(page, cities, shots) {
   await ravi.keyboard.press('Escape');
 
   // the share icon on the title row: the format sheet, Story selected; export both formats (before any decision)
-  await ravi.getByRole('button', { name: 'Share our poster' }).click();
-  await ravi.getByRole('dialog', { name: 'Share our poster' }).waitFor();
+  await ravi.getByRole('button', { name: 'Share our world' }).click();
+  await ravi.getByRole('dialog', { name: 'Share our world' }).waitFor();
   if (await ravi.getByRole('button', { name: /^Story/ }).getAttribute('aria-pressed') !== 'true') throw new Error('Story is not selected by default');
   await ravi.waitForTimeout(500);
   await shot(ravi, '11b-share-sheet.png');
@@ -283,35 +296,51 @@ async function answerAll(page, cities, shots) {
   console.log(`the globe decided: ${landed} | ${await ravi.locator('.sub').first().textContent()}`);
   await ravi.waitForTimeout(600);
   await shot(ravi, '12d-decided.png');
-  await ravi.getByRole('button', { name: 'Make our poster' }).click();
-  await ravi.locator('.poster-preview svg').waitFor();
-  const line = (await ravi.locator('.poster-preview svg text').allTextContents()).find(t => t.startsWith('Next stop:'));
-  if (!line || !line.endsWith('· the globe decided')) throw new Error(`poster highlight after the globe decided: ${line}`);
-  const shareLabel = await ravi.locator('.poster-actions .primary').textContent();
-  if (shareLabel !== 'Share the update') throw new Error(`shared before deciding, so the button should offer the update; got ${shareLabel}`);
-  console.log(`poster: ${line} | button: ${shareLabel}`);
-  await shot(ravi, '13-poster-screen.png', true);
-  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), (async () => { await ravi.locator('.poster-actions .primary').click(); await ravi.getByRole('button', { name: 'Save image' }).click(); })()]);
+  // v13: no poster screen; "Share our next stop" opens the sheet directly. Shared before deciding: "Share the update"
+  await ravi.getByRole('button', { name: 'Share our next stop' }).click();
+  await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
+  await ravi.waitForTimeout(500);
+  await shot(ravi, '13-share-update.png');
+  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save image' }).click()]);
   await dlAfter.saveAs(path.join(OUT, 'poster-story.png'));
+  // place names off: "Next stop: somewhere new" in the preview
+  await ravi.getByLabel('Show place names').uncheck();
+  const preview = decodeURIComponent((await ravi.locator('.format img').first().getAttribute('src')).split(',')[1]);
+  if (!preview.includes('Next stop: somewhere new')) throw new Error('place names off should read "Next stop: somewhere new"');
+  console.log('place names off: "Next stop: somewhere new"');
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
 
-  // back on "This is our world": the card shows the decision; "Pick again" restarts both picks
-  await ravi.getByRole('button', { name: '← Our world' }).click();
+  // back on "This is our world": the card shows the decision, the share icon a dot; "Pick again" restarts both picks
+  await ravi.getByRole('button', { name: 'Back to our world' }).click();
   await ravi.locator('.w-next').waitFor();
   console.log('card after deciding:', (await ravi.locator('.w-card').innerText()).replace(/\n+/g, ' | '));
+  if (await ravi.locator('.w-share .dot').count()) throw new Error('the update was shared already: no dot');
+  await shot(ravi, '13b-world-decided.png');
   await ravi.getByRole('button', { name: 'Pick again' }).click();
   const again1 = await pickPlaces(0, 'Tara', 'Ravi');
   await ravi.getByRole('button', { name: 'I’m Ravi, my turn' }).click();
   await pickPlaces(0, 'Ravi', 'Tara');
   await ravi.getByRole('button', { name: 'Show our picks' }).click();
   await ravi.getByText(`We both picked ${again1}`).waitFor();
-  await ravi.waitForTimeout(700);
+  await ravi.waitForTimeout(1800);
   await shot(ravi, '12e-match.png');
-  await ravi.getByRole('button', { name: 'Make our poster' }).click();
-  const line2 = (await ravi.locator('.poster-preview svg text').allTextContents()).find(t => t.startsWith('Next stop:'));
-  if (line2 !== `Next stop: ${again1} · we both picked it`) throw new Error(`poster highlight after a match: ${line2}`);
-  console.log('after a match:', line2);
-  await ravi.getByRole('button', { name: '← Our world' }).click();
+  const label = await ravi.locator('.result-card .who').textContent();
+  const sub = await ravi.locator('.sub').first().textContent();
+  if (label !== 'Our next stop' || sub !== 'Without a word to each other.') throw new Error(`match: ${label} / ${sub}`);
+  // the rings stay behind the card: inside the stage, clear of the text around it
+  const [stage, hero, eyebrow] = await Promise.all(['.result-stage', '.hero-line', '.picks > .eyebrow'].map(sel => ravi.locator(sel).first().boundingBox()));
+  if (stage.y + stage.height > hero.y || eyebrow.y + eyebrow.height > stage.y) throw new Error('the rings stage overlaps text');
+  console.log(`match: ${label.toUpperCase()} | We both picked ${again1} | ${sub}`);
+  // a new decision since the last share: the share icon shows a dot, and the sheet offers the update
+  await ravi.getByRole('button', { name: 'Back to our world' }).click();
+  await ravi.locator('.w-share .dot').waitFor();
+  console.log('new decision since the last share: dot on the share icon');
+  await ravi.getByRole('button', { name: 'Share the update' }).click();
+  await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
+  const [dlMatch] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save image' }).click()]);
+  await dlMatch.saveAs(path.join(OUT, 'poster-match.png'));
+  await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
+  if (await ravi.getByText('Make our poster').count()) throw new Error('"Make our poster" is still on screen');
 
   // R4: places to explore, ticking one off (the list opens from "This is our world")
   await ravi.getByRole('button', { name: 'Our list' }).click();

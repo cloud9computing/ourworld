@@ -28,6 +28,8 @@ export type GlobeHandle = {
   tour: (ms: number, onLit: (id: number) => void) => Promise<void>;
   /** Skip straight to the settled view, every marker lit. */
   settle: () => void;
+  /** Turn and zoom in until this place is centred (v13: the globe behind a result card). */
+  focus: (id: number, ms?: number, zoom?: number) => Promise<void>;
 };
 
 const D = Math.PI / 180;
@@ -75,7 +77,9 @@ export const Globe = forwardRef<GlobeHandle, {
   centre?: { lat: number; lon: number };
   /** 'tilt' (default): ease in from above. 'tour': wait, markers hidden, for tour() or settle(). 'still': no intro, no idle spin. */
   intro?: 'tilt' | 'tour' | 'still';
-}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt' }, ref) {
+  /** v13 legend filter: only markers in this state at full strength; the rest dimmed to about 25%. */
+  only?: 'together' | 'one' | 'neither';
+}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
   const view = useRef({ lat: 89 * D, lon: 0, zoom: 1.15, vLon: 0, vLat: 0, idle: true, opacity: 1 });
@@ -84,8 +88,8 @@ export const Globe = forwardRef<GlobeHandle, {
   const placed = useRef(new Map<number, { x: number; y: number }>());
   // during the opening tour, only markers already lit are drawn
   const lit = useRef<Set<number> | null>(intro === 'tour' ? new Set() : null);
-  const props = useRef({ pins, selected, onPick, onTapEmpty });
-  props.current = { pins, selected, onPick, onTapEmpty };
+  const props = useRef({ pins, selected, onPick, onTapEmpty, only });
+  props.current = { pins, selected, onPick, onTapEmpty, only };
 
   // land as unit vectors, computed once
   const landXYZ = useRef<Float32Array | null>(null);
@@ -186,6 +190,9 @@ export const Globe = forwardRef<GlobeHandle, {
       placed.current = new Map(shown.map((x, i) => [x.pin.id, at[i]]));
       for (const [i, { pin, q }] of shown.entries()) {
         const d = q[2], px = at[i].x, py = at[i].y;
+        // a legend filter dims every other kind of marker
+        const dim = props.current.only && stateOf(pin) !== props.current.only ? 0.25 : 1;
+        const op0 = v.opacity; v.opacity = op0 * dim;
         const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel ? 1.35 : 1);
         const s = 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
         if (pin.id === sel) {
@@ -201,6 +208,7 @@ export const Globe = forwardRef<GlobeHandle, {
           const a = 8, b2 = a * 0.24;
           ctx.beginPath(); ctx.moveTo(px, py - a); ctx.lineTo(px + b2, py - b2); ctx.lineTo(px + a, py); ctx.lineTo(px + b2, py + b2);
           ctx.lineTo(px, py + a); ctx.lineTo(px - b2, py + b2); ctx.lineTo(px - a, py); ctx.lineTo(px - b2, py - b2); ctx.closePath(); ctx.fill();
+          v.opacity = op0;
           continue;
         }
         ctx.globalAlpha = v.opacity * (0.55 + 0.45 * d) * (pin.big ? 1 : 0.88);
@@ -209,6 +217,7 @@ export const Globe = forwardRef<GlobeHandle, {
         // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (a dream) stays hollow
         if (stateOf(pin) === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill(); }
         if (pin.id === sel) { ctx.globalAlpha = v.opacity * 0.25; ctx.fillStyle = LOOK.pink; ctx.beginPath(); ctx.arc(px, py, base * 2.2, 0, Math.PI * 2); ctx.fill(); }
+        v.opacity = op0;
       }
       // bursts: the match celebration's pink ring, expanding and fading
       bursts.current = bursts.current.filter(b => now - b.t0 < 1400);
@@ -361,6 +370,14 @@ export const Globe = forwardRef<GlobeHandle, {
           return true;
         };
       }),
+      focus: async (id, ms = 1500, zoom = 2.2) => {
+        const v = view.current, z0 = v.zoom, t0 = performance.now();
+        if (reduceMotion()) { await turnTo(id, 1, 0, x => x); v.zoom = zoom; return; }
+        const turning = turnTo(id, ms, 0, easeInOut);
+        const step = () => { const t = Math.min(1, (performance.now() - t0) / ms); v.zoom = z0 + (zoom - z0) * easeInOut(t); if (t < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+        await turning;
+      },
       settle: () => {
         const v = view.current, goal = fitView(centre, props.current.pins);
         anim.current = null; lit.current = null;

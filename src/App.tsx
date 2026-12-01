@@ -4,8 +4,12 @@ import { loadIndex, type City, type CityIndex } from './lib/places/index';
 import { loadLand } from './lib/assets';
 import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
-import { exploreList, placeStates, togetherPlaces } from './lib/explore';
+import { exploreList, placeStates, stateCounts, togetherPlaces } from './lib/explore';
 import { centreOf } from './lib/shape/fit';
+import { slerp, toLatLon, vec, type LatLon } from './lib/shape/geo';
+
+/** A point part of the way from a to b along the great circle (b itself without a). */
+const towards = (a: LatLon | undefined, b: LatLon, t: number): LatLon => (a ? toLatLon(slerp(vec(a), vec(b), t)) : b);
 import { World } from './screens/World';
 import { Picks } from './screens/Picks';
 import { pickOrder, type Decision } from './lib/picks';
@@ -24,13 +28,12 @@ import { Review } from './screens/Review';
 import { Sealed } from './screens/Sealed';
 import { Scanner } from './components/Scanner';
 import { Reveal } from './screens/Reveal';
-import { Poster } from './screens/Poster';
 import { BOT_HASHES, BOT_NAME, botAnswers } from './lib/bot';
 
 type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
   | { kind: 'q'; i: number } | { kind: 'chapter'; act: Act; i: number } | { kind: 'list'; which: 'together' | 'lived' }
-  | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' } | { kind: 'poster' }
+  | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' }
   | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'world'; opening?: boolean } | { kind: 'picks'; only?: City };
 
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
@@ -249,38 +252,39 @@ export function App() {
     case 'reveal':
     case 'world':
     case 'picks':
-    case 'poster':
     case 'explore': {
       if (!people || !land || !index) { page = <main className="screen"><p className="hint">Getting our worlds ready…</p></main>; break; }
       const mine = session.gameId === g.gameId ? session : { gameId: g.gameId };
       const setMine = (next: Partial<typeof session>) => setSession({ ...mine, ...next, gameId: g.gameId });
       const decide = (d: Decision) => setMine({ decision: d, decidedAt: Date.now() });
       const names: [string, string] = [people[0].name, people[1].name];
-      const open = explore.filter(e => !e.went);
+      // shared already this session, then decided: the image has changed since (v13 section 5)
+      const updated = !!(mine.sharedAt && mine.decidedAt && mine.sharedAt < mine.decidedAt);
+      const onShared = () => setMine({ sharedAt: Date.now() });
+      // the shared image's globe turns to the next stop once there's a decision
+      // turned most of the way from the middle of our world to the next stop: near the centre, the rest still readable
+      const modelFor = (d?: Decision) => (d ? buildWorld(people[0].places, people[1].places, { continentOf, mentions: mentions(people[0], people[1]), states, centre: towards(centre, d.place, 0.6) }) : worldModel!);
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world', opening: true }); }} />;
-      else if (view.kind === 'world') page = <World model={worldModel!} names={names} states={states} explore={explore} count={open.length}
+      else if (view.kind === 'world') page = <World model={worldModel!} shareModel={modelFor(mine.decision)} names={names} states={states} explore={explore}
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
-        opening={!!view.opening} decision={mine.decision} onOpened={() => setView({ kind: 'world' })}
+        opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
         onWhereFirst={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
-        onMakePoster={() => setView({ kind: 'poster' })} onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}
-        onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} onShared={() => setMine({ sharedAt: Date.now() })} />;
+        onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}
+        onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} onShared={onShared} />;
       else if (view.kind === 'picks') {
         const [first, second] = pickOrder([people[0], people[1]]);
         page = <Picks entries={explore} order={[first.name, second.name]} land={land} only={view.only}
           bot={g.bot ? g.partnerName : undefined}
-          onDecided={decide} onPoster={() => setView({ kind: 'poster' })} onCancel={() => setView({ kind: 'world' })} />;
+          share={{ modelFor: d => modelFor(d), names, states, counts: stateCounts(states), update: updated, onShared }}
+          onDecided={decide} onBack={() => setView({ kind: 'world' })} onCancel={() => setView({ kind: 'world' })} />;
       }
-      else if (view.kind === 'explore') page = <Explore list={explore} partner={g.partnerName}
+      else page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'world' })} />;
-      else page = <Poster a={people[0]} b={people[1]} land={land} continentOf={continentOf} explore={explore} states={states}
-        decision={mine.decision} update={!!(mine.sharedAt && mine.decidedAt && mine.sharedAt < mine.decidedAt)}
-        onShared={() => setMine({ sharedAt: Date.now() })}
-        onBack={() => setView({ kind: 'world' })} onPlayAgain={startNew} />;
       break;
     }
     case 'scanShared':
