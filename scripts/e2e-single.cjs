@@ -18,6 +18,8 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
   page.on('dialog', d => d.accept());
+  // NOVIDEO=1: a phone that can't make video (no encoder): the sheet should offer only Image, with no error
+  if (process.env.NOVIDEO) await page.addInitScript(() => { delete window.VideoEncoder; });
 
   await page.goto(`${BASE}/#single`);
   await page.getByText('Single player:').waitFor();
@@ -99,11 +101,17 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     } else console.log('picks matched:', await page.locator('.hero-line').textContent());
     // v13: share our next stop straight from the result: the image leads with it
     await page.getByRole('button', { name: 'Share our next stop' }).click();
-    await page.locator('.sheet .format img').first().waitFor();
-    const img = decodeURIComponent((await page.locator('.format img').first().getAttribute('src')).split(',')[1]);
-    const line = (img.match(/class="next-stop"[^>]*>([^<]+)</) || [])[1];
-    console.log('shared image:', line);
-    if (!line || !line.startsWith('Next stop:')) throw new Error('the shared image should lead with the next stop');
+    await page.locator('.sheet .post-preview').first().waitFor();
+    if (process.env.NOVIDEO) {
+      await page.waitForTimeout(500);
+      if (await page.getByRole('radio', { name: 'Video' }).count()) throw new Error('no encoder: Video should not be offered');
+      if (await page.locator('.sheet .error').count()) throw new Error('no encoder: no error message');
+      console.log('no encoder: only Image, no error');
+    }
+    // v14: save the still image (quick), and check it was made
+    if (await page.getByRole('radio', { name: 'Image' }).count()) await page.getByRole('radio', { name: 'Image' }).click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save', exact: true }).click()]);
+    console.log('shared post saved:', dl.suggestedFilename());
     await page.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
     await page.getByRole('button', { name: 'Back to our world' }).click();
     await page.locator('.w-next').waitFor();

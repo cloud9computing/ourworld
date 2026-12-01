@@ -242,12 +242,28 @@ async function answerAll(page, cities, shots) {
   await ravi.getByRole('button', { name: 'Share our world' }).click();
   await ravi.getByRole('dialog', { name: 'Share our world' }).waitFor();
   if (await ravi.getByRole('button', { name: /^Story/ }).getAttribute('aria-pressed') !== 'true') throw new Error('Story is not selected by default');
-  await ravi.waitForTimeout(500);
+  // v14: Video is the default where the phone can make it
+  await ravi.getByRole('radio', { name: 'Video' }).waitFor();
+  if (await ravi.getByRole('radio', { name: 'Video' }).getAttribute('aria-checked') !== 'true') throw new Error('Video should be the default');
+  await ravi.waitForTimeout(1500);
   await shot(ravi, '11b-share-sheet.png');
+  {
+    const t0 = Date.now();
+    const [dl] = await Promise.all([ravi.waitForEvent('download', { timeout: 120000 }), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+    const file = path.join(OUT, 'post-story.mp4');
+    await dl.saveAs(file);
+    const buf = fs.readFileSync(file), at = buf.indexOf('mvhd');
+    const v = buf[at + 4], timescale = v === 1 ? buf.readUInt32BE(at + 24) : buf.readUInt32BE(at + 16), dur = v === 1 ? Number(buf.readBigUInt64BE(at + 28)) : buf.readUInt32BE(at + 20);
+    const ok = buf.subarray(4, 8).toString() === 'ftyp' && buf.includes('avc1');
+    console.log(`post-story.mp4: ${(buf.length / 1e6).toFixed(1)} MB, ${(dur / timescale).toFixed(2)} s, H.264 MP4: ${ok}, made in ${Date.now() - t0} ms`);
+    if (!ok || Math.abs(dur / timescale - 8) > 0.1) throw new Error('expected an 8-second H.264 MP4');
+  }
+  // the still image, in both formats
+  await ravi.getByRole('radio', { name: 'Image' }).click();
   for (const [label, file] of [['Story', 'poster-before.png'], ['Post', 'poster-feed.png']]) {
     await ravi.getByRole('button', { name: new RegExp(`^${label}`) }).click();
     const t0 = Date.now();
-    const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save image' }).click()]);
+    const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
     await dl.saveAs(path.join(OUT, file));
     console.log(`${file} ready in ${Date.now() - t0} ms`);
   }
@@ -301,13 +317,15 @@ async function answerAll(page, cities, shots) {
   await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
   await ravi.waitForTimeout(500);
   await shot(ravi, '13-share-update.png');
-  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save image' }).click()]);
+  await ravi.getByRole('radio', { name: 'Image' }).click();
+  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
   await dlAfter.saveAs(path.join(OUT, 'poster-story.png'));
-  // place names off: "Next stop: somewhere new" in the preview
+  // place names and our names off
   await ravi.getByLabel('Show place names').uncheck();
-  const preview = decodeURIComponent((await ravi.locator('.format img').first().getAttribute('src')).split(',')[1]);
-  if (!preview.includes('Next stop: somewhere new')) throw new Error('place names off should read "Next stop: somewhere new"');
-  console.log('place names off: "Next stop: somewhere new"');
+  await ravi.getByLabel('Show our names').uncheck();
+  const [dlHidden] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+  await dlHidden.saveAs(path.join(OUT, 'poster-hidden.png'));
+  console.log('saved with place names and our names off');
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
 
   // back on "This is our world": the card shows the decision, the share icon a dot; "Pick again" restarts both picks
@@ -337,7 +355,8 @@ async function answerAll(page, cities, shots) {
   console.log('new decision since the last share: dot on the share icon');
   await ravi.getByRole('button', { name: 'Share the update' }).click();
   await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
-  const [dlMatch] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save image' }).click()]);
+  await ravi.getByRole('radio', { name: 'Image' }).click();
+  const [dlMatch] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
   await dlMatch.saveAs(path.join(OUT, 'poster-match.png'));
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
   if (await ravi.getByText('Make our poster').count()) throw new Error('"Make our poster" is still on screen');

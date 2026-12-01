@@ -1,0 +1,159 @@
+// Speclet v14: drawing the shared post on a canvas, as a still image (the loop's first frame) or as an 8-second MP4
+// made on the phone with the browser's video encoder. Nothing is sent anywhere.
+import { LOOK } from '../shape/chart';
+import { loadCanvasFonts, loadFontCss } from '../assets';
+import type { City } from '../places/index';
+import type { ExploreEntry } from '../explore';
+import type { Decision } from '../picks';
+import { postHighlight, placeName, statsParts, type Counts } from './content';
+import { FPS, LOOP_S, POST_LAYOUT, POST_SIZE, postScene, postView, projector, LABEL_SIZE, type PostFormat, type PostMarker, type View } from './scene';
+import { postTextSvg } from './text';
+
+export type PostOptions = {
+  format: PostFormat; names: [string, string]; showNames: boolean; showPlace: boolean;
+  markers: PostMarker[]; counts: Counts; explore: ExploreEntry[]; decision?: Decision;
+  isAmbiguous: (c: City) => boolean; land: ArrayLike<number>; link: string;
+};
+
+/** Everything a frame needs, worked out once: the text layer as an image, the view, the land as unit vectors. */
+export type PostAssets = { o: PostOptions; text: HTMLImageElement; view: View; focusId?: number; label?: string; land: Float32Array };
+
+const landCache = new WeakMap<object, Float32Array>();
+function landVectors(land: ArrayLike<number>): Float32Array {
+  const hit = landCache.get(land as object);
+  if (hit) return hit;
+  const n = land.length / 2, a = new Float32Array(n * 3), D = Math.PI / 180;
+  for (let i = 0; i < n; i++) {
+    const lon = land[i * 2] * D, lat = land[i * 2 + 1] * D;
+    a[i * 3] = Math.cos(lat) * Math.cos(lon); a[i * 3 + 1] = Math.cos(lat) * Math.sin(lon); a[i * 3 + 2] = Math.sin(lat);
+  }
+  landCache.set(land as object, a);
+  return a;
+}
+
+function loadImage(svg: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not draw the post'));
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+}
+
+export async function postAssets(o: PostOptions, embedFonts = true): Promise<PostAssets> {
+  const [fontCss] = await Promise.all([embedFonts ? loadFontCss() : Promise.resolve(undefined), loadCanvasFonts()]);
+  const hl = postHighlight(o.explore, { decision: o.decision, showPlace: o.showPlace, isAmbiguous: o.isAmbiguous });
+  const text = await loadImage(postTextSvg({ format: o.format, names: o.names, showNames: o.showNames, stats: statsParts(o.counts), highlight: hl?.line, link: o.link, fontCss }));
+  // the highlight place is the one marker with a label (and a glow, even when place names are hidden)
+  const focus = hl ? o.markers.find(m => m.id === hl.place.id) ?? o.markers.find(m => Math.abs(m.lat - hl.place.lat) < 0.5 && Math.abs(m.lon - hl.place.lon) < 0.5) : undefined;
+  return {
+    o, text, view: postView(o.markers, focus), focusId: focus?.id,
+    label: hl && o.showPlace ? placeName(hl.place, o.isAmbiguous).toUpperCase() : undefined,
+    land: landVectors(o.land),
+  };
+}
+
+const BAND = [0.16, 0.24, 0.32, 0.4].map(a => `rgba(244,240,232,${a})`);
+
+/** One frame of the post at time t (seconds into the loop). */
+export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number) {
+  const { w: W, h: H } = POST_SIZE[A.o.format], g = POST_LAYOUT[A.o.format].globe, k = g.r / 380;
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(A.text, 0, 0, W, H);
+  const sc = postScene({ markers: A.o.markers, view: A.view, globe: g, focusId: A.focusId, label: A.label }, t);
+
+  // the globe's disc
+  const disc = ctx.createRadialGradient(g.cx - g.r * 0.3, g.cy - g.r * 0.3, g.r * 0.1, g.cx, g.cy, g.r);
+  disc.addColorStop(0, '#15111f'); disc.addColorStop(1, '#09080f');
+  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(244,240,232,.22)'; ctx.lineWidth = 2 * k; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r - 1, 0, Math.PI * 2); ctx.clip();
+
+  // land for the whole planet, never fading out entirely, so every marker sits on visible land
+  const p = projector(A.view, sc.spin, g), a = A.land, dot = Math.max(2.2, (g.r * A.view.zoom) / 165);
+  const bands: number[][] = [[], [], [], []];
+  for (let i = 0; i < a.length; i += 3) {
+    const [x, y, d] = p(a[i], a[i + 1], a[i + 2]);
+    if (d <= 0.02) continue;
+    bands[d >= 0.75 ? 3 : (d * 4) | 0].push(x, y);
+  }
+  bands.forEach((pts, b) => {
+    ctx.fillStyle = BAND[b];
+    for (let j = 0; j < pts.length; j += 2) ctx.fillRect(pts[j] - dot / 2, pts[j + 1] - dot / 2, dot, dot);
+  });
+
+  // markers: ★ been together, ◉ to show each other, ○ someday; the highlight place larger and glowing
+  const glowDisc = (x: number, y: number, r: number, alpha: number) => {
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(255,46,126,${alpha})`); gr.addColorStop(1, 'rgba(255,46,126,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  };
+  for (const m of [...sc.items].sort((u, v) => Number(u.focus) - Number(v.focus))) {
+    const s = (m.focus ? 1.5 : 1) * k, fade = 0.55 + 0.45 * m.depth;
+    ctx.globalAlpha = fade;
+    if (m.focus) glowDisc(m.x, m.y, 34 * k, 0.35 + 0.35 * sc.pulse);
+    if (m.state === 'together') {
+      glowDisc(m.x, m.y, 16 * s, 0.6 * m.glow);
+      const r = 9 * s, b = r * 0.24;
+      ctx.fillStyle = '#fff'; ctx.beginPath();
+      ctx.moveTo(m.x, m.y - r); ctx.lineTo(m.x + b, m.y - b); ctx.lineTo(m.x + r, m.y); ctx.lineTo(m.x + b, m.y + b);
+      ctx.lineTo(m.x, m.y + r); ctx.lineTo(m.x - b, m.y + b); ctx.lineTo(m.x - r, m.y); ctx.lineTo(m.x - b, m.y - b); ctx.closePath(); ctx.fill();
+    } else {
+      const r = 8 * s;
+      ctx.fillStyle = LOOK.frameFill; ctx.beginPath(); ctx.arc(m.x, m.y, r + 2 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 2.6 * s; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, Math.PI * 2); ctx.stroke();
+      if (m.state === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(m.x, m.y, 3.4 * s, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // the one label, beside the highlight place, with a short leader line
+  if (sc.label) {
+    const [x1, y1, x2, y2] = sc.label.lead;
+    ctx.strokeStyle = 'rgba(244,240,232,.65)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.font = `${LABEL_SIZE}px "Post Mono", "Space Mono", monospace`;
+    ctx.fillStyle = LOOK.cream; ctx.textAlign = sc.label.anchor === 'start' ? 'left' : 'right'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(sc.label.text, sc.label.x, sc.label.y);
+  }
+}
+
+/** The still image: the loop's first frame. */
+export async function postImage(o: PostOptions): Promise<Blob> {
+  const A = await postAssets(o);
+  const { w, h } = POST_SIZE[o.format];
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  drawPost(c.getContext('2d')!, A, 0);
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not make the image'))), 'image/png'));
+}
+
+/** Can this phone encode the video? (H.264 at the post's size.) Without it, the share sheet offers only Image. */
+export async function canMakeVideo(format: PostFormat = 'story'): Promise<boolean> {
+  try {
+    if (typeof VideoEncoder === 'undefined') return false;
+    const { w, h } = POST_SIZE[format];
+    const s = await VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: w, height: h, bitrate: 6_000_000, framerate: FPS });
+    return !!s.supported;
+  } catch { return false; }
+}
+
+/** The video: 8 seconds at 30 fps, one slow full turn that returns exactly to its first frame. MP4 (H.264), no sound. */
+export async function postVideo(o: PostOptions, onProgress?: (f: number) => void): Promise<Blob> {
+  const A = await postAssets(o);
+  const { w, h } = POST_SIZE[o.format];
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!;
+  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource } = await import('mediabunny');
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  const source = new CanvasSource(c, { codec: 'avc', bitrate: 6_000_000, keyFrameInterval: 2 });
+  output.addVideoTrack(source, { frameRate: FPS });
+  await output.start();
+  const frames = LOOP_S * FPS;
+  for (let i = 0; i < frames; i++) {
+    drawPost(ctx, A, i / FPS);
+    await source.add(i / FPS, 1 / FPS);
+    onProgress?.((i + 1) / frames);
+  }
+  await output.finalize();
+  return new Blob([output.target.buffer!], { type: 'video/mp4' });
+}
