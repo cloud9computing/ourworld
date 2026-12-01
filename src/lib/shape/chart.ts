@@ -1,6 +1,7 @@
 // Draws one circular chart as an SVG fragment. Silver for one person's world, pink for "our world"
 // (PRD v2 rule 6). Used by the quiz map, the sealed screen, the reveal and the poster.
 import type { XY } from './geo';
+import { lensProjection } from './fit';
 import { greatCircle, type Shape } from './polygon';
 import type { View, WorldModel } from './world';
 
@@ -213,4 +214,44 @@ export function cropSvg(place: { lat: number; lon: number }, land: ArrayLike<num
     `<circle cx="${w / 2}" cy="${h / 2}" r="9" fill="${LOOK.pink}" fill-opacity=".3"/>` +
     `<circle cx="${w / 2}" cy="${h / 2}" r="6" fill="none" stroke="#fff" stroke-width="1.5"/>` +
     `<circle cx="${w / 2}" cy="${h / 2}" r="2.6" fill="${LOOK.pink}"/></svg>`;
+}
+
+/** Land samples per square degree (the land map is ~70,000 evenly spaced points over the whole sphere). */
+const LAND_PER_DEG2 = 70000 / 41253;
+
+/**
+ * The map inside a reveal card (v11 section 6): the poster's projection (azimuthal equidistant) centred on the
+ * place, zoomed out from about 1,000 km until at least a quarter of the crop is land, so it never shows mostly
+ * empty ocean. The place's state marker sits at the centre.
+ */
+export function cardCropSvg(place: { lat: number; lon: number }, land: ArrayLike<number>,
+  state: 'together' | 'one' | 'neither' = 'one', w = 300, h = 200): string {
+  const D = Math.PI / 180;
+  const pts: number[] = [];
+  let rho = 9;
+  for (;;) {
+    const project = lensProjection({ centre: place, rhoMax: rho * D, k: 0 });
+    const s = (w / 2) / 0.9; // frame units to px: rho reaches the left and right edges
+    pts.length = 0;
+    for (let i = 0; i < land.length; i += 2) {
+      const lat = land[i + 1], lon = land[i];
+      if (Math.abs(lat - place.lat) > rho * 2.5) continue; // quick reject, well outside the crop
+      const q = project({ lat, lon });
+      const x = w / 2 + q.x * s, y = h / 2 + q.y * s;
+      if (x >= 0 && x <= w && y >= 0 && y <= h) pts.push(x, y);
+    }
+    const halfW = rho / 0.9, halfH = halfW * (h / w);
+    const share = pts.length / 2 / (4 * halfW * halfH * LAND_PER_DEG2);
+    if (share >= 0.25 || rho >= 40) break;
+    rho *= 1.35;
+  }
+  const spacing = (0.77 / (rho / 0.9)) * (w / 2);
+  const r = Math.max(0.9, Math.min(2.2, spacing * 0.3));
+  let path = '';
+  for (let i = 0; i < pts.length; i += 2) path += `M${f1(pts[i])} ${f1(pts[i + 1])}h0`;
+  const c = { x: w / 2, y: h / 2 };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice">` +
+    `<path d="${path}" stroke="${LOOK.cream}" stroke-opacity=".38" stroke-width="${f1(r * 2)}" stroke-linecap="round" fill="none"/>` +
+    `<circle cx="${c.x}" cy="${c.y}" r="16" fill="${LOOK.pink}" fill-opacity=".28"/>` +
+    markerSvg(state, c, 2.6) + `</svg>`;
 }

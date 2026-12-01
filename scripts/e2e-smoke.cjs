@@ -126,32 +126,54 @@ async function answerAll(page, cities, shots) {
   // F9–F12: the reveal on Ravi's phone
   await ravi.getByRole('button', { name: 'Start the reveal' }).click();
   await ravi.getByRole('button', { name: 'Begin →' }).click();
+  // v11 footer: below 3 places, only "Your world is forming"
+  const foot0 = await ravi.locator('.reveal-foot').innerText();
+  if (!/your world is forming/i.test(foot0) || await ravi.locator('.reveal-foot .foot-chart').count()) throw new Error(`footer before 3 places: ${foot0}`);
   let q = 0, choice = 0;
   const peeks = [];
   for (;;) {
     await ravi.waitForTimeout(300);
     const flips = ravi.locator('button.flip:not(:disabled):not(.shown)');
     while (await flips.count()) { await flips.first().click(); await ravi.waitForTimeout(700); }
-    // Act 1: "We’ve been together?" alternates between the two answers
+    // Act 1 (v11): the decision, then the outcome in place; Next stays hidden until a button is tapped
     const notYet = ravi.getByRole('button', { name: 'Not yet' });
     if (await notYet.isVisible().catch(() => false)) {
-      if (choice++ % 3 === 2) await ravi.getByRole('button', { name: 'We’ve been together' }).click();
-      else { await notYet.click(); if (!fs.existsSync(path.join(OUT, '08-discovery.png'))) { await ravi.waitForTimeout(500); await shot(ravi, '08-discovery.png'); } }
+      if (await ravi.getByRole('button', { name: /^Next/ }).isVisible()) throw new Error('Next shows before the decision');
+      const [w1, w2] = await ravi.locator('.choice button').evaluateAll(bs => bs.map(b => `${b.className}|${Math.round(b.getBoundingClientRect().width)}`));
+      if (w1 !== w2) throw new Error(`the two decision buttons differ: ${w1} vs ${w2}`);
+      if (!fs.existsSync(path.join(OUT, '07b-decide.png'))) await shot(ravi, '07b-decide.png');
+      if (choice++ % 3 === 2) await ravi.getByRole('button', { name: 'Yes, together' }).click();
+      else { await notYet.click(); if (!fs.existsSync(path.join(OUT, '08-discovery.png'))) { await ravi.waitForTimeout(900); await shot(ravi, '08-discovery.png'); } }
+      // Back clears the answer and returns to the decision, on the same screen
+      if (choice === 2) {
+        await ravi.getByRole('button', { name: 'Back' }).click();
+        await notYet.waitFor({ timeout: 2000 });
+        console.log('Back after the decision: answer cleared, decision shown again');
+        await notYet.click();
+      }
     }
     await ravi.waitForTimeout(900);
     q++;
-    const lines = (await ravi.locator('.outcome p, .kept li, .verdict, .discovery, .more p, .more li').allTextContents()).filter(Boolean);
+    const lines = (await ravi.locator('.reveal-q, .card .who, .card .city, .outcome p, .prompt-card, .kept li, .more p, .more li').allTextContents()).filter(Boolean);
+    // v11: no "Take your time", and no place name repeated outside its card on the screen (except the decision ask)
+    const body = await ravi.locator('.reveal-body').innerText();
+    if (/Take your time/.test(body)) throw new Error('"Take your time" is still shown');
+    const onCards = await ravi.locator('.card .city').allTextContents();
+    const elsewhere = (await ravi.locator('.reveal-q, .outcome p, .prompt-card').allTextContents()).join(' | ');
+    for (const name of onCards) if (elsewhere.includes(name)) throw new Error(`"${name}" repeated outside its card: ${elsewhere}`);
+    if (/[\u0300-\u036f]/.test(body.normalize('NFD'))) throw new Error(`diacritics on screen: ${body}`);
     console.log(`reveal ${q}:`, [...new Set(lines)].join(' | '));
+    if (lines.some(l => /, happiest in/.test(l)) && !fs.existsSync(path.join(OUT, '09c-happiest.png'))) await shot(ravi, '09c-happiest.png');
     const same = await ravi.locator('.cards.one .card.glow').count();
     if (same && !fs.existsSync(path.join(OUT, '09-reveal-same.png'))) await shot(ravi, '09-reveal-same.png');
     if (await ravi.locator('.more').count()) { await ravi.waitForTimeout(1200); await shot(ravi, '09b-and-more.png'); }
     const nextQ = ravi.getByRole('button', { name: 'Next →' });
     if (q === 6) {
       // a reload in the middle of the reveal carries on from the same card
-      const before = await ravi.locator('.reveal-body .eyebrow, .reveal-body .verdict').first().textContent();
+      const before = await ravi.locator('.reveal-body .reveal-q').first().textContent();
       await ravi.reload();
       await ravi.locator('.reveal-body').waitFor();
-      const after = await ravi.locator('.reveal-body .eyebrow, .reveal-body .verdict').first().textContent();
+      const after = await ravi.locator('.reveal-body .reveal-q').first().textContent();
       console.log(`reload mid-reveal: "${before}" -> "${after}"`);
       if (before !== after) throw new Error('a reload restarted the reveal');
       const flipsAgain = ravi.locator('button.flip:not(:disabled):not(.shown)');
@@ -170,6 +192,10 @@ async function answerAll(page, cities, shots) {
       if (turning.length) peeks.push(`after step ${q}: ${turning.length} card(s) still turned`);
       continue;
     }
+    // v11: by the end the footer counts the places, with the small preview; no gold anywhere
+    console.log('footer at the end:', (await ravi.locator('.reveal-foot .foot-label').textContent()));
+    const gold = await ravi.evaluate(() => [...document.querySelectorAll('*')].some(e => /255, 179, 107|255, 217, 179/.test(getComputedStyle(e).color + getComputedStyle(e).borderColor + getComputedStyle(e).backgroundColor)));
+    if (gold) throw new Error('gold is still used');
     await ravi.getByRole('button', { name: 'See your world →' }).click();
     break;
   }
@@ -233,7 +259,7 @@ async function answerAll(page, cities, shots) {
   // only previous and next on a tapped card; Spin stays at the bottom
   if (await ravi.getByRole('button', { name: 'Close' }).count()) throw new Error('a tapped card should only have previous and next');
   const t0 = Date.now();
-  await ravi.getByRole('button', { name: 'Spin to pick our next place' }).click();
+  await ravi.getByRole('button', { name: 'Spin the globe' }).click();
   await ravi.getByText('Luck says:').waitFor({ timeout: 8000 });
   console.log(`spin landed after ${Date.now() - t0} ms on ${await ravi.locator('.eg-name').textContent()}`);
   await ravi.waitForTimeout(600);

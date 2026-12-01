@@ -42,6 +42,12 @@ export type BankQuestion = {
   about?: (answerer: string, subject: string, place: string) => string;
   /** Just met guess questions: the id of the question whose partner answer is the truth, and how to say it. */
   guessOf?: number;
+  /**
+   * v11, questions about each other: each card is labelled by who the answer is about ("Sam, happiest in"),
+   * and the two of you get one shared prompt ("Ask each other: …"), in docs/question-sets-by-tenure.md.
+   */
+  aboutLabel?: (answerer: string, subject: string) => string;
+  askEachOther?: string;
   truth?: (owner: string, place: string) => string;
 };
 
@@ -53,7 +59,7 @@ const fellAbout = (who: string, subject: string, place: string) => `${who} fell 
 
 const FOOD: Row = [1, 'past', 'A place you’d go back to just for the food', 'the food {a} would go back for', 'meals'];
 const HOME_NOT_HOME: Row = [1, 'past', 'A place that feels like home but isn’t home', '{a}’s home away from home', 'second homes', { shared: 'A place that feels like home but isn’t home' }];
-const SAW_HAPPIEST: Row = [2, 'us', 'Where you saw {p} happiest', 'where {a} saw {p} happiest', 'happy places', { shared: 'Where you saw each other happiest', about: happiestAbout }];
+const SAW_HAPPIEST: Row = [2, 'us', 'Where you saw {p} happiest', 'where {a} saw {p} happiest', 'happy places', { shared: 'Where you saw each other happiest', about: happiestAbout, aboutLabel: (_a, s) => `${s}, happiest in`, askEachOther: 'Did you notice it at the time?' }];
 const BACK_TOMORROW: Row = [2, 'us', 'The place you’d go back to tomorrow', 'where {a} would go back tomorrow', 'places to go back to'];
 const TAKE_NEXT: Row = [3, 'dream', 'Where you want to take {p} next', 'where {a} wants to take {p} next', 'next trips', { shared: 'Where you want to take each other next' }];
 const NEVER_MENTIONED: Row = [3, 'dream', 'A place you’ve always wanted to go but never mentioned', 'on {a}’s secret wishlist', 'secret wishes'];
@@ -61,7 +67,7 @@ const SHOW_PAST: Row = [3, 'show', 'A place from your past you want to show {p}'
 const LAUGHED: Row = [2, 'us', 'Where we laughed hardest on a trip', 'where you laughed hardest', 'laughs'];
 const NEXT_ADVENTURE: Row = [3, 'dream', 'Our next adventure, just the two of us', '{a}’s idea for your next adventure', 'adventures'];
 const MONTH_A_YEAR: Row = [3, 'dream', 'Where you’d love us to spend a month every year when we’re older', 'where {a} pictures a month every year', 'months away'];
-const FELL_AGAIN: Row = [2, 'us', 'Where you fell for {p} all over again', 'where {a} fell for {p} all over again', 'moments', { shared: 'Where you fell for each other all over again', about: fellAbout }];
+const FELL_AGAIN: Row = [2, 'us', 'Where you fell for {p} all over again', 'where {a} fell for {p} all over again', 'moments', { shared: 'Where you fell for each other all over again', about: fellAbout, aboutLabel: a => `${a} fell again in`, askEachOther: 'Did you feel it at the same moment?' }];
 
 const SETS: Record<Tier, Row[]> = {
   0: [ // Just met: Your world · First impressions · Maybe someday (5 · 3 · 4)
@@ -113,7 +119,7 @@ const SETS: Record<Tier, Row[]> = {
     [1, 'past', 'A place you wish {p} had seen with you', 'the place {a} wants to share with {p}', 'places', { shared: 'A place you wish the other had seen with you' }],
     LAUGHED,
     SAW_HAPPIEST,
-    [2, 'us', 'Where {p} surprised you', 'where {p} surprised {a}', 'surprises', { shared: 'Where you surprised each other', about: surprisedAbout }],
+    [2, 'us', 'Where {p} surprised you', 'where {p} surprised {a}', 'surprises', { shared: 'Where you surprised each other', about: surprisedAbout, aboutLabel: (_a, s) => `Surprised by ${s} in`, askEachOther: 'What made it such a good surprise?' }],
     BACK_TOMORROW,
     [3, 'dream', 'Where you’d want to spend our next anniversary', 'where {a} wants to spend your next anniversary', 'anniversaries'],
     NEVER_MENTIONED,
@@ -271,7 +277,7 @@ export const ACT_LINES: Record<string, string> = {
   'Before us': 'Four places from before you met. This is where your worlds start.',
   'Us so far': 'Four places you’ve shared so far. This is where your worlds meet.',
   Us: 'Four places you’ve shared. This is where your worlds meet.',
-  Next: 'Four places you’d like to go. This is where your shape grows.',
+  Next: 'Four places you’d like to go. This is where your world grows.',
 };
 
 export const actName = (q: BankQuestion) => ACT_NAMES[q.tier][q.act];
@@ -292,6 +298,11 @@ export const originText = (q: BankQuestion, answerer: string, partner: string) =
  * "Ask Ravi: what's the one dish?" Prompt 1 on a couple's first game, Prompt 2 on a replay
  * (round 2), then alternating, so a second play feels fresh.
  */
+/** The prompt on its own, for a prompt card whose label already says who to ask (v11): "Who was there with you?" */
+export function promptText(q: BankQuestion, round: number): string {
+  return q.prompts[(Math.max(1, round) - 1) % 2];
+}
+
 export function promptFor(q: BankQuestion, round: number, ask: string): string {
   const p = q.prompts[(Math.max(1, round) - 1) % 2];
   const lower = /^I\b/.test(p) ? p : p.charAt(0).toLowerCase() + p.slice(1);

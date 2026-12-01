@@ -179,12 +179,7 @@ form { display: grid; gap: 18px; }
 .prompts { display: grid; gap: 4px; margin-top: 4px; }
 .prompt { font-size: 17px; line-height: 1.4; color: #f6e3ec; margin: 0; }
 .row.choice { margin-top: 6px; }
-.card.discover { border-color: #ffb36b; animation: discover 1.8s ease-out 2; }
-@keyframes discover { 0% { box-shadow: 0 0 0 0 rgba(255, 179, 107, .7); } 100% { box-shadow: 0 0 0 36px rgba(255, 179, 107, 0); } }
-.discovery { position: relative; font-family: var(--serif); font-style: italic; font-size: 24px; line-height: 1.25; color: #ffd9b3; margin: 4px 0 0; animation: pop .4s ease-out; }
 /* the glow that travels from the card down into the places to explore */
-.travel { position: absolute; left: 50%; top: -120px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #ffb36b; box-shadow: 0 0 18px 6px rgba(255, 179, 107, .6); animation: travel 1.4s ease-in forwards; pointer-events: none; }
-@keyframes travel { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(70vh); opacity: 0; } }
 .more { display: grid; gap: 10px; padding-top: 6vh; }
 .more-count { font-family: var(--serif); font-style: italic; font-size: 120px; line-height: 1; color: var(--pink); margin: 0; }
 .explore-preview { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; text-align: center; font-size: 15px; color: #e2dce8; }
@@ -196,7 +191,6 @@ form { display: grid; gap: 18px; }
 .explore-list li.went .city { text-decoration: line-through; opacity: .6; }
 .explore-list .chip { flex-shrink: 0; }
 .sync { display: grid; gap: 10px; margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .travel, .card.discover { animation: none; } .travel { display: none; } }
 
 /* v4: places still to explore pulse gently on screen (exported images are static: no CSS there) */
 .explore-ring { transform-box: fill-box; transform-origin: center; animation: ringPulse 2.6s ease-in-out infinite; }
@@ -287,3 +281,46 @@ form { display: grid; gap: 18px; }
 /* v10: the in-app poster is the screen itself, not a framed picture of the image */
 .poster-preview.in-app { border: 0; border-radius: 0; max-width: 460px; margin: 0 -8px; width: calc(100% + 16px); }
 .poster-preview.in-app .hero-tap { border-radius: 18px; }
+
+/* speclet v11: reveal screens. One hero per screen; pink, cream and dim grey only (no gold). */
+.reveal-q { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 28px; line-height: 1.2; text-align: center; margin: 8px 0 6px; text-wrap: balance; }
+.cards.one { grid-template-columns: minmax(0, min(64%, 250px)); position: relative; }
+.cards.one .flip, .cards.one .card { aspect-ratio: 1; }
+.cards.two .flip { aspect-ratio: 162 / 232; }
+.card .crop { flex: 1; min-height: 0; overflow: hidden; }
+.card .who { font-size: 10px; letter-spacing: .18em; margin-top: 8px; }
+.card .city { font-size: 28px; }
+.card .country { font-size: 13px; }
+.card .whose { color: #8d8698; }
+/* "Not yet": the card glows pink, with two soft rings expanding behind it */
+.card.discover { border-color: var(--pink); box-shadow: 0 0 28px rgba(255, 46, 126, .45); }
+.cards.discovered .ring { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(255, 46, 126, .5); transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none; animation: discoverRing 2.2s ease-out forwards; }
+.cards.discovered .ring.r2 { animation-delay: .35s; }
+@keyframes discoverRing { 0% { opacity: .8; transform: translate(-50%, -50%) scale(.9); } 100% { opacity: .25; transform: translate(-50%, -50%) scale(1.45); } }
+.decide { display: grid; gap: 16px; animation: pop .35s ease-out; }
+.ask { font-family: var(--serif); font-style: italic; font-size: 24px; line-height: 1.25; margin: 4px 0 0; text-wrap: balance; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+button.outline { background: none; border: 1px solid #5a5466; color: var(--ink); border-radius: 999px; padding: 15px 10px; font: 600 16px var(--sans, Inter, sans-serif); cursor: pointer; }
+button.outline:active { border-color: var(--pink); }
+.hero-line { font-family: var(--serif); font-style: italic; font-size: 46px; line-height: 1.05; color: var(--pink); text-shadow: 0 0 22px rgba(255, 46, 126, .55); margin: 6px 0 0; }
+.line { font-family: var(--serif); font-style: italic; font-size: 22px; line-height: 1.25; color: var(--ink); margin: 4px 0 0; }
+.sub { font-size: 15px; color: #e2dce8; margin: 0; }
+.outcome { gap: 12px; }
+.prompt-card { width: 100%; max-width: 340px; justify-self: center; border-radius: 16px; background: rgba(244, 240, 232, .04); border: 1px solid rgba(244, 240, 232, .14); padding: 12px 16px 14px; text-align: left; display: grid; gap: 4px; }
+.prompt-label { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--pink); }
+.prompt-text { font-size: 18px; line-height: 1.35; color: var(--ink); margin: 0; }
+.link.dim { color: var(--muted); }
+.foot-label { font-family: var(--mono); font-size: 10px; letter-spacing: .25em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.verdict.same { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .cards.discovered .ring { animation: none; opacity: .3; } }
+
+/* v11 section 7: explore globe layout */
+.eg-bar { display: flex; justify-content: space-between; align-items: center; padding: calc(12px + env(safe-area-inset-top)) 18px 0; }
+.eg-bar .eg-back { font-size: 16px; color: var(--ink); }
+.eg-bar .eg-list { font-size: 15px; color: var(--muted); }
+.eg-title { display: grid; justify-items: center; gap: 6px; text-align: center; padding-top: 4px; }
+.eg-title .eg-number { font-size: 64px; text-shadow: 0 0 22px rgba(255, 46, 126, .55); }
+.eg-caption { font-family: var(--mono); font-size: 11px; letter-spacing: .24em; text-transform: uppercase; line-height: 1.8; color: var(--ink); }
+.eg-legend { display: flex; justify-content: center; gap: 22px; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); opacity: .8; }
+.eg-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.eg-hint { text-align: center; font-size: 14px; color: var(--muted); margin: 8px 0 12px; }

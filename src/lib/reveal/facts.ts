@@ -44,7 +44,13 @@ export function spokenTime(minutes: number): string {
 
 const km = (n: number) => `${(Math.round(n / 10) * 10).toLocaleString('en-US')} km`;
 
-export function connectingFact(a: City, b: City, index: Pick<CityIndex, 'nearest'>, at = new Date()): string {
+/**
+ * `whose`: how to refer to each place without naming it again (v11: a place's name appears once on a screen,
+ * on its card), e.g. ["Ravi’s place", "Tara’s"]. Without it, the place names are used.
+ */
+export function connectingFact(a: City, b: City, index: Pick<CityIndex, 'nearest'>, at = new Date(), whose?: [string, string]): string {
+  const [na, nb] = whose ?? [a.name, b.name];
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const d = distanceKm(a, b);
   // 1. same country, close
   if (a.cc === b.cc && d < 300) return `Same country, ${km(d)} apart.`;
@@ -55,11 +61,11 @@ export function connectingFact(a: City, b: City, index: Pick<CityIndex, 'nearest
   }
   // 3. nearly due east or west
   const br = bearing(a, b);
-  if (Math.abs(br - 90) <= 10) return `${b.name} is almost due east of ${a.name}.`;
-  if (Math.abs(br - 270) <= 10) return `${b.name} is almost due west of ${a.name}.`;
+  if (Math.abs(br - 90) <= 10) return `${cap(nb)} is almost due east of ${na}.`;
+  if (Math.abs(br - 270) <= 10) return `${cap(nb)} is almost due west of ${na}.`;
   // 4. two hours or more apart: sunset in one is what time in the other (sunset taken as 6 p.m.)
   const diff = utcOffsetMinutes(b.tz, b.lon, at) - utcOffsetMinutes(a.tz, a.lon, at);
-  if (Math.abs(diff) >= 120) return `${km(d)} apart. When the sun sets in ${a.name}, it’s ${spokenTime(18 * 60 + diff)} in ${b.name}.`;
+  if (Math.abs(diff) >= 120) return `${km(d)} apart. When the sun sets ${whose ? 'at' : 'in'} ${na}, it’s ${spokenTime(18 * 60 + diff)} ${whose ? 'at' : 'in'} ${nb}.`;
   // 5. distance, and the city halfway between if there is one nearby
   const m = midpoint(a, b);
   const half = index.nearest(m.lat, m.lon, 100_000, 400);

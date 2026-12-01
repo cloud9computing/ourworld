@@ -172,3 +172,13 @@ Known trade-off: "Where you knew this was something" (under a year) may put pres
   - "A place from our early days we should go back to" (15+, question 8) is a shared past place. It also goes into the explore list, labelled "somewhere to go back to".
 - **Where each prompt shows:** on the reveal card, addressed to the partner who did not give the answer ("Ask Ravi: ..."). For "about partner" questions, the prompt is addressed to the person the answer is about.
 - **Copy review before launch:** no question or prompt mentions past partners, loss or a score.
+
+## Shared prompts (questions about each other)
+
+Speclet v11: on a question about each other, the reveal shows one card per partner, labelled by who the answer is about, and one shared prompt for both, asked as "Ask each other: …". These sit alongside the two prompts above, which are still used elsewhere (for example on the explore globe's place cards).
+
+| Question | Card label | Ask each other |
+|---|---|---|
+| Where you saw me happiest | "[Name], happiest in" (the partner the answer is about) | Did you notice it at the time? |
+| Where I surprised you | "Surprised by [name] in" (the partner who made the surprise) | What made it such a good surprise? |
+| Where you fell for me all over again | "[Name] fell again in" (the partner who gave the answer) | Did you feel it at the same moment? |

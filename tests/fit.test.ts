@@ -216,13 +216,18 @@ describe('outlines that hug their places (v10 section 7)', () => {
   });
 });
 
-describe('explore globe (v8 section 5)', () => {
-  it('opens facing the centre, zoomed so the rings fit', () => {
-    const v = fitView({ lat: 18.5, lon: 73.9 }, [c('Delhi'), c('Chennai'), c('Kolkata')]);
-    expect(v.lat).toBeCloseTo(18.5 * Math.PI / 180);
-    expect(v.lon).toBeCloseTo(73.9 * Math.PI / 180);
+describe('explore globe (v11 section 7)', () => {
+  const D = Math.PI / 180;
+  const ang = (v: { lat: number; lon: number }, p: { lat: number; lon: number }) => distanceKm({ lat: v.lat / D, lon: v.lon / D }, p) / 6371;
+  it('opens facing its rings, zoomed so every ring fits with about 12% margin', () => {
+    const pins = [c('Delhi'), c('Chennai'), c('Kolkata'), c('Mumbai')];
+    const v = fitView({ lat: 51.5, lon: -0.1 }, pins); // the poster's centre (London) doesn't decide it
+    const far = Math.max(...pins.map(p => ang(v, p)));
+    expect(far).toBeLessThan(15 * D);
     expect(v.zoom).toBeGreaterThan(2);
-    // a ring on the far side: no zoom
-    expect(fitView({ lat: 18.5, lon: 73.9 }, [c('Lima')]).zoom).toBe(1);
+    for (const p of pins) expect(Math.sin(ang(v, p)) * v.zoom).toBeLessThanOrEqual(0.88 + 1e-9);
+  });
+  it('stays at normal zoom when the rings span more than half the globe', () => {
+    expect(fitView(undefined, [c('Delhi'), c('Lima')]).zoom).toBe(1);
   });
 });

@@ -3,6 +3,10 @@
 // phones. Drag to rotate (with inertia), pinch to zoom, slow idle spin until the first touch.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { LOOK } from '../lib/shape/chart';
+import { nudge } from '../lib/shape/fit';
+
+/** Rings closer than this on screen (px) are nudged apart. */
+const RING_SEP = 24;
 
 export type GlobePin = { id: number; lat: number; lon: number; name: string; big: boolean; one?: boolean };
 export type GlobeHandle = {
@@ -21,20 +25,35 @@ const BAND_PIXEL = new Uint32Array([0, 1, 2, 3].map(bi => ((Math.round((0.06 + b
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+const unit = (p: { lat: number; lon: number }) =>
+  [Math.cos(p.lat * D) * Math.cos(p.lon * D), Math.cos(p.lat * D) * Math.sin(p.lon * D), Math.sin(p.lat * D)];
+const angleTo = (u: number[], v: number[]) => Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])));
+
 /**
- * Where the globe opens (v8): facing the centre point (radians), zoomed in until the farthest ring sits near the
- * edge. With no centre, the old view. Rings beyond a quarter of the globe can't all show at once: no zoom then.
+ * Where the globe opens (v11 section 7): facing its rings (the point that keeps the farthest ring closest),
+ * zoomed until every ring fits with about 12% margin. Rings spread too far to all face you at once: facing the
+ * ring closest to all the others, with no zoom. With no rings, facing `centre` (the poster's centre point).
  */
 export function fitView(centre: { lat: number; lon: number } | undefined, pins: { lat: number; lon: number }[]) {
-  if (!centre) return { lat: 28 * D, lon: 0, zoom: 1 };
-  const c = [Math.cos(centre.lat * D) * Math.cos(centre.lon * D), Math.cos(centre.lat * D) * Math.sin(centre.lon * D), Math.sin(centre.lat * D)];
-  let far = 0;
-  for (const p of pins) {
-    const v = [Math.cos(p.lat * D) * Math.cos(p.lon * D), Math.cos(p.lat * D) * Math.sin(p.lon * D), Math.sin(p.lat * D)];
-    far = Math.max(far, Math.acos(Math.max(-1, Math.min(1, c[0] * v[0] + c[1] * v[1] + c[2] * v[2]))));
+  if (!pins.length) return centre ? { lat: centre.lat * D, lon: centre.lon * D, zoom: 1 } : { lat: 28 * D, lon: 0, zoom: 1 };
+  const vs = pins.map(unit);
+  // candidates: every ring, their average, and the poster's centre; keep the one whose farthest ring is nearest
+  const mean = vs.reduce((m, v) => [m[0] + v[0], m[1] + v[1], m[2] + v[2]], [0, 0, 0]);
+  const cands = [...vs, ...(Math.hypot(...mean) > 1e-6 ? [mean.map(x => x / Math.hypot(...mean))] : []), ...(centre ? [unit(centre)] : [])];
+  let best = cands[0], bestFar = Infinity;
+  for (const c of cands) {
+    const far = Math.max(...vs.map(v => angleTo(c, v)));
+    if (far < bestFar) { bestFar = far; best = c; }
   }
-  const zoom = far >= Math.PI / 2 || far < 1e-6 ? (far < 1e-6 ? 3.5 : 1) : Math.max(1, Math.min(3.5, 0.85 / Math.sin(far)));
-  return { lat: centre.lat * D, lon: centre.lon * D, zoom };
+  // rings spread too far to face all at once: face the one closest to all the others, so most rings face you
+  if (bestFar >= 80 * D) {
+    let bestSum = Infinity;
+    for (const c of vs) { const sum = vs.reduce((t, v) => t + angleTo(c, v), 0); if (sum < bestSum) { bestSum = sum; best = c; } }
+    bestFar = Math.PI / 2;
+  }
+  const lat = Math.asin(Math.max(-1, Math.min(1, best[2]))), lon = Math.atan2(best[1], best[0]);
+  const zoom = bestFar >= Math.PI / 2 ? 1 : bestFar < 1e-6 ? 3.5 : Math.max(1, Math.min(3.5, 0.88 / Math.sin(bestFar)));
+  return { lat, lon, zoom };
 }
 
 export const Globe = forwardRef<GlobeHandle, {
@@ -48,6 +67,7 @@ export const Globe = forwardRef<GlobeHandle, {
   const view = useRef({ lat: 89 * D, lon: 0, zoom: 1.15, vLon: 0, vLat: 0, idle: true, opacity: 1 });
   const anim = useRef<((t: number) => boolean) | null>(null);
   const bursts = useRef<{ id: number; t0: number }[]>([]);
+  const placed = useRef(new Map<number, { x: number; y: number }>());
   const props = useRef({ pins, selected, onPick, onTapEmpty });
   props.current = { pins, selected, onPick, onTapEmpty };
 
@@ -143,10 +163,12 @@ export const Globe = forwardRef<GlobeHandle, {
       // rings: one per place still to explore, pulsing gently; dreams both named are larger and brighter
       const pulse = (now / 1000) % 2.4 / 2.4;
       const sel = props.current.selected;
-      for (const pin of props.current.pins) {
-        const [x, y, d] = p(...vecOf(pin.lat, pin.lon));
-        if (d <= 0) continue;
-        const px = cx + x * R, py = cy + y * R;
+      // overlapping rings are nudged apart on screen, as on the poster (v8 section 3)
+      const shown = props.current.pins.map(pin => ({ pin, q: p(...vecOf(pin.lat, pin.lon)) })).filter(x => x.q[2] > 0);
+      const at = nudge(shown.map(x => ({ x: cx + x.q[0] * R, y: cy + x.q[1] * R })), RING_SEP, 30);
+      placed.current = new Map(shown.map((x, i) => [x.pin.id, at[i]]));
+      for (const [i, { pin, q }] of shown.entries()) {
+        const d = q[2], px = at[i].x, py = at[i].y;
         const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel ? 1.35 : 1);
         const s = 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
         ctx.globalAlpha = v.opacity * (0.55 + 0.45 * d) * (pin.big ? 1 : 0.88);
@@ -222,13 +244,11 @@ export const Globe = forwardRef<GlobeHandle, {
       if (!moved && start && pointers.size === 0) {
         // a tap: the nearest ring within reach, or close the card
         const rect = c.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
-        const { R, cx, cy } = geometry(), p = projector();
         let best: { id: number; dist: number } | null = null;
-        for (const pin of props.current.pins) {
-          const [px, py, d] = p(...vecOf(pin.lat, pin.lon));
-          if (d <= 0) continue;
-          const dist = Math.hypot(cx + px * R - x, cy + py * R - y);
-          if (dist < 26 && (!best || dist < best.dist)) best = { id: pin.id, dist };
+        // where each ring was drawn last frame (after nudging)
+        for (const [id, q] of placed.current) {
+          const dist = Math.hypot(q.x - x, q.y - y);
+          if (dist < 26 && (!best || dist < best.dist)) best = { id, dist };
         }
         if (best) props.current.onPick(best.id); else props.current.onTapEmpty();
       }

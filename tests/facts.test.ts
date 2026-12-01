@@ -17,12 +17,15 @@ describe('connecting facts (F11)', () => {
   });
   it('3. almost due east or west', () => {
     expect(connectingFact(city('Kolkata'), city('Hanoi'), index, NOV)).toBe('Hanoi is almost due east of Kolkata.');
+    // v11: on a reveal screen the places are named on their cards, so the fact says whose they are
+    expect(connectingFact(city('Kolkata'), city('Hanoi'), index, NOV, ['Ravi’s place', 'Tara’s'])).toBe('Tara’s is almost due east of Ravi’s place.');
     // far south of due east by compass, so no "due east" claim
     expect(connectingFact(city('Paris'), city('Mumbai'), index, NOV)).not.toMatch(/due east/);
   });
   it('4. sunset in one, the time in the other (the mock’s Vienna and Wayanad)', () => {
     const wayanad = index.search('Kalpetta')[0] ?? city('Calicut');
     expect(connectingFact(city('Vienna'), wayanad, index, NOV)).toMatch(/km apart\. When the sun sets in Vienna, it’s 10:30 at night in /);
+    expect(connectingFact(city('Vienna'), wayanad, index, NOV, ['Ravi’s place', 'Tara’s'])).toMatch(/km apart\. When the sun sets at Ravi’s place, it’s 10:30 at night at Tara’s\.$/);
   });
   it('5. distance and the city halfway between', () => {
     expect(connectingFact(city('Lisbon'), city('Moscow'), index, NOV)).toMatch(/km apart\./);
