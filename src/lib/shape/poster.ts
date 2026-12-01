@@ -24,11 +24,11 @@ export type PosterOptions = {
   build?: boolean;
   /** Places still to explore (the ◉ and ○ places). */
   explore: { count: number };
-  /** The highlight line in both voices (v10 section 5; from lib/explore highlightLines). None: no line. */
-  highlight?: { we: string; you: string };
+  /** The highlight line (v10 section 5; from lib/explore highlightLine). None: no line. */
+  highlight?: string;
   /**
-   * v10: 'image' (default) is what gets shared, in the couple's voice, with the footer and link. 'screen' is the
-   * in-app poster, in the app's voice: cropped to the safe area, with the number card and its pill, no footer.
+   * v10: 'image' (default) is what gets shared, with the footer and link. 'screen' is the in-app poster, in the
+   * same voice: cropped to the safe area, with the number card and its pill, and no footer.
    */
   variant?: 'image' | 'screen';
   land: ArrayLike<number>;
@@ -55,12 +55,12 @@ export const LAYOUT = {
   story: {
     names: 335, small: { r: 100, cy: 500, ax: 330, bx: 750, label: 640 }, big: { cy: 950, r: 270 }, legend: 1268,
     hero: 1420, caption: 1466, captionGap: 32, highlight: 1562, footer: 1636,
-    card: { x: 190, y: 1286, w: 700, h: 300, pill: 1540 }, appHighlight: 1640,
+    card: { x: 190, y: 1286, w: 700, h: 270, pill: 1515 }, appHighlight: 1612,
   },
   feed: {
     names: 150, small: undefined, big: { cy: 540, r: 300 }, legend: 912,
     hero: 1050, caption: 1094, captionGap: 30, highlight: 1172, footer: 1252,
-    card: { x: 190, y: 922, w: 700, h: 300, pill: 1176 }, appHighlight: 1278,
+    card: { x: 190, y: 922, w: 700, h: 270, pill: 1151 }, appHighlight: 1250,
   },
 } as const;
 
@@ -93,7 +93,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   const part = (name: string) => (o.build ? `<g class="pb pb-${name}">` : '<g>');
 
   // 1. names: "Aanya & Kabir", one line, shrinking for long names
-  const plainTitle = app ? copy.yourWorldTitle : copy.ourWorld;
+  const plainTitle = copy.ourWorld;
   const title = o.showNames ? `${esc(na)} <tspan fill="${LOOK.pink}">&amp;</tspan> ${esc(nb)}` : esc(plainTitle);
   const titleText = o.showNames ? `${na} & ${nb}` : plainTitle;
   let titleSize = story ? 92 : 80;
@@ -125,7 +125,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
   s += part('rest');
   if (o.showPlace && m.featured) s += placeLabel(m, L.big, W);
   // 4. the legend: small and faint, a key to the picture
-  s += legend(W / 2, L.legend, 14, app ? 'app' : 'image');
+  s += legend(W / 2, L.legend, 14);
   s += `</g>`;
 
   // 5. the hero number: places still waiting (or, with nothing left, the places explored together)
@@ -144,7 +144,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
 
   // 6. caption, the in-app number card and its pill, 7. the highlight line, 8. the footer (image only)
   s += part('rest');
-  const caption: readonly string[] = !exploring ? [copy.exploredTogether] : app ? copy.captionApp : [copy.captionImage];
+  const caption: readonly string[] = [exploring ? copy.posterCaption : copy.exploredTogether];
   caption.forEach((line, i) => { s += mono(W / 2, L.caption + i * L.captionGap, line, 20, 'fill-opacity=".9"'); });
   if (app && exploring) {
     const c = L.card;
@@ -153,7 +153,7 @@ export function posterSvg(m: WorldModel, o: PosterOptions): string {
     s += `<rect class="pill" x="${W / 2 - pw / 2}" y="${c.pill - ph / 2}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
     s += `<text x="${W / 2}" y="${c.pill + 9}" text-anchor="middle" font-family="Inter, sans-serif" font-size="26" font-weight="600" fill="${LOOK.pink}">${esc(copy.whereFirst)}</text>`;
   }
-  const line = app ? o.highlight?.you : o.highlight?.we;
+  const line = o.highlight;
   if (exploring && line) {
     let size = story ? 40 : 36;
     while (size > 22 && serifWidth(line, size) > W - 160) size -= 2;
@@ -221,9 +221,9 @@ export function placeLabel(m: WorldModel, big: { cy: number; r: number }, W: num
   return '';
 }
 
-/** "★ BEEN TOGETHER  ◉ ONE OF US (image) or ONE OF YOU (app)  ○ DREAMS", drawn with the real markers (v10). */
-function legend(cx: number, y: number, size: number, voice: 'image' | 'app'): string {
-  const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', voice === 'app' ? copy.legendOne : copy.legendOneUs], ['neither', copy.legendNeither]];
+/** "★ BEEN TOGETHER  ◉ ONE OF US  ○ DREAMS", drawn with the real markers (v10). */
+function legend(cx: number, y: number, size: number): string {
+  const items: ['together' | 'one' | 'neither', string][] = [['together', copy.legendTogether], ['one', copy.legendOne], ['neither', copy.legendNeither]];
   const charW = size * 0.6 + size * 0.28, u = size / 7, markerW = u * 11, gapIn = size * 0.6, sep = size * 2.2;
   const widths = items.map(([, t]) => markerW + gapIn + t.length * charW);
   let x = cx - (widths.reduce((a, b) => a + b, 0) + sep * (items.length - 1)) / 2;

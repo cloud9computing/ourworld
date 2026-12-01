@@ -1,9 +1,9 @@
-// Speclet v10: poster layout and the voice rule (the app speaks to you; shared images are the couple speaking).
+// Speclet v10: poster layout, in one voice: the couple's ("one of us"), on the shared image and the in-app screen.
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
 import { copy } from '../src/data/copy';
 import { BANK, originText } from '../src/data/bank';
-import { highlightLines, weVoice, type ExploreEntry } from '../src/lib/explore';
+import { highlightLine, weVoice, type ExploreEntry } from '../src/lib/explore';
 import { posterSvg, LAYOUT, SCREEN_VIEW } from '../src/lib/shape/poster';
 import { buildWorld } from '../src/lib/shape/world';
 import type { City } from '../src/lib/places/index';
@@ -20,22 +20,21 @@ const texts = (svg: string) => [...svg.matchAll(/<text[^>]*\by="(-?[\d.]+)"[^>]*
 describe('the highlight line (v10 section 5)', () => {
   const list = [E(chennai, false, 'where Kabir was happiest as a kid'), E(kyoto, true, 'you both dream of it'), E(lima, false, 'a place Aanya loves')];
   it('prefers a dream you both named', () => {
-    expect(highlightLines(list, { showPlace: true })).toEqual({ we: 'We both dream of Kyoto', you: 'You both dream of Kyoto' });
+    expect(highlightLine(list, { showPlace: true })).toBe('We both dream of Kyoto');
   });
   it('otherwise the first place to explore, with where it came from', () => {
-    expect(highlightLines([list[0], list[2]], { showPlace: true })).toEqual({
-      we: 'Waiting for us: Chennai, where Kabir was happiest as a kid', you: 'Waiting for you: Chennai, where Kabir was happiest as a kid' });
+    expect(highlightLine([list[0], list[2]], { showPlace: true })).toBe('Waiting for us: Chennai, where Kabir was happiest as a kid');
   });
-  it('becomes "Next stop" after a spin, in both versions', () => {
-    expect(highlightLines(list, { showPlace: true, nextStop: 'Bali' })).toEqual({ we: 'Next stop: Bali', you: 'Next stop: Bali' });
+  it('becomes "Next stop" after a spin', () => {
+    expect(highlightLine(list, { showPlace: true, nextStop: 'Bali' })).toBe('Next stop: Bali');
   });
   it('names no place when place names are hidden', () => {
-    expect(highlightLines(list, { showPlace: false, nextStop: 'Bali' })).toEqual({ we: 'We have places waiting', you: 'You have places waiting' });
+    expect(highlightLine(list, { showPlace: false, nextStop: 'Bali' })).toBe('We have places waiting');
   });
   it('is left out when nothing is left to explore', () => {
-    expect(highlightLines([E(goa, false, 'x', true)], { showPlace: true })).toBeUndefined();
+    expect(highlightLine([E(goa, false, 'x', true)], { showPlace: true })).toBeUndefined();
   });
-  it('puts every origin phrase in the couple’s own voice for shared images', () => {
+  it('puts every origin phrase in the couple’s own voice for the poster', () => {
     for (const q of BANK) {
       if (!q.origin) continue;
       const we = weVoice(originText(q, 'Aanya', 'Kabir'));
@@ -49,7 +48,7 @@ describe('the highlight line (v10 section 5)', () => {
 
 describe('poster layout (v10 sections 2 and 3)', () => {
   const w = buildWorld({ name: 'A', visited: [goa, chennai], dreams: [kyoto] }, { name: 'B', visited: [goa, lima], dreams: [kyoto] });
-  const highlight = { we: 'We both dream of Kyoto', you: 'You both dream of Kyoto' };
+  const highlight = 'We both dream of Kyoto';
   const make = (variant: 'image' | 'screen', format: 'story' | 'feed' = 'story', count = 3) =>
     posterSvg(w, { format, variant, names: ['Aanya', 'Kabir'], showNames: true, showPlace: true, explore: { count }, highlight, land: [], link: 'https://ourworld.example/s' });
 
@@ -73,24 +72,27 @@ describe('poster layout (v10 sections 2 and 3)', () => {
     expect(yOf('PLACES STILL WAITING FOR US')).toBeLessThan(yOf('We both dream of Kyoto'));
     expect(yOf('We both dream of Kyoto')).toBeLessThan(yOf('What’s waiting in yours?'));
   });
-  it('shared image: the couple’s voice, the footer with the link, nothing tappable', () => {
+  it('shared image: the footer with the link, nothing tappable', () => {
     for (const f of ['story', 'feed'] as const) {
       const s = make('image', f), t = texts(s).map(x => x.t);
       expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'ONE OF US', 'DREAMS', 'We both dream of Kyoto', 'What’s waiting in yours?', 'ourworld.example/s']));
       expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
-      // no "you" except the footer question
-      expect(t.filter(x => x !== copy.posterCta).join(' | ')).not.toMatch(/\b(you|your)\b/i);
     }
     expect(texts(make('image', 'feed')).map(x => x.t)).not.toContain('Aanya’s world');
   });
-  it('in-app screen: the app’s voice, the number card with its pill, no footer or link', () => {
+  it('in-app screen: the same words as the image, plus the number card with its pill, no footer or link', () => {
     const s = make('screen'), t = texts(s).map(x => x.t);
-    expect(t).toEqual(expect.arrayContaining(['PLACES YOU’RE YET TO EXPLORE', 'IN EACH OTHER’S WORLDS', 'ONE OF YOU', 'You both dream of Kyoto', 'Where to first? →']));
+    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'ONE OF US', 'DREAMS', 'We both dream of Kyoto', 'Where to first? →']));
     expect(s).toContain('class="number-card"');
     expect(s).toContain('class="pill"');
     expect(t).not.toContain(copy.posterCta);
     expect(s).not.toContain('ourworld.example');
-    expect(t.join(' | ')).not.toMatch(/\b(we|us|our)\b/i);
+  });
+  it('speaks in one voice on both: never "you" except the footer question', () => {
+    for (const v of ['image', 'screen'] as const) {
+      const t = texts(make(v)).map(x => x.t).filter(x => x !== copy.posterCta);
+      expect(t.join(' | '), v).not.toMatch(/\b(you|your|you’re)\b/i);
+    }
   });
   it('nothing left to explore: no card, no pill, no highlight line', () => {
     const s = make('screen', 'story', 0);
@@ -104,15 +106,7 @@ describe('poster layout (v10 sections 2 and 3)', () => {
 });
 
 describe('copy review (v10 section 1)', () => {
-  // the shared-image lines and the landing headline (the couple speaking) are allowed "we/us/our"
-  const COUPLE_VOICE = new Set(['brand', 'landingTitle', 'previewTitle', 'inviteShare', 'ourWorld', 'captionImage', 'bothDreamWe', 'waitingWe', 'placesWaitingWe', 'legendOneUs']);
   const sample = (v: unknown): string => typeof v === 'function' ? String((v as (...a: unknown[]) => unknown)('Aanya', 'Kabir', 'Goa')) : Array.isArray(v) ? v.join(' ') : String(v);
-  it('no app copy uses "we" or "us"', () => {
-    for (const [k, v] of Object.entries(copy)) {
-      if (COUPLE_VOICE.has(k)) continue;
-      expect(sample(v), k).not.toMatch(/\b(we|us|we’[a-z]+)\b/i);
-    }
-  });
   it('never calls the couple "them" or "they"', () => {
     for (const [k, v] of Object.entries(copy)) expect(sample(v), k).not.toMatch(/\b(they|them|their)\b/i);
   });

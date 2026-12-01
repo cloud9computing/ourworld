@@ -217,17 +217,17 @@ export function weVoice(origin: string): string {
 }
 
 /**
- * The poster's highlight line (v10 section 5), in both voices. After a spin this session: "Next stop: Bali".
- * Before: the first dream you both named, or else the first place in the explore list with where it came from.
- * Place names hidden: "We have places waiting". Nothing left to explore: no line.
+ * The poster's highlight line (v10 section 5), in the couple's voice, the same on the image and the screen.
+ * After a spin this session: "Next stop: Bali". Before: the first dream you both named, or else the first place in
+ * the explore list with where it came from. Place names hidden: "We have places waiting". Nothing left: no line.
  */
-export function highlightLines(entries: ExploreEntry[], o: { showPlace: boolean; nextStop?: string }): { we: string; you: string } | undefined {
+export function highlightLine(entries: ExploreEntry[], o: { showPlace: boolean; nextStop?: string }): string | undefined {
   const open = entries.filter(e => !e.went);
   if (!open.length) return undefined;
-  if (!o.showPlace) return { we: copy.placesWaitingWe, you: copy.placesWaitingYou };
-  if (o.nextStop) return { we: copy.nextStopLine(o.nextStop), you: copy.nextStopLine(o.nextStop) };
+  if (!o.showPlace) return copy.placesWaiting;
+  if (o.nextStop) return copy.nextStopLine(o.nextStop);
   const dream = open.find(e => e.bothDream);
-  if (dream) return { we: copy.bothDreamWe(dream.place.name), you: copy.bothDreamYou(dream.place.name) };
+  if (dream) return copy.bothDream(dream.place.name);
   const first = open[0];
-  return { we: copy.waitingWe(first.place.name, weVoice(first.origin)), you: copy.waitingYou(first.place.name, first.origin) };
+  return copy.waitingFor(first.place.name, weVoice(first.origin));
 }

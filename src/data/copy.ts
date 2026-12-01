@@ -16,7 +16,7 @@ export const copy = {
   /** Link preview title (index.html carries the same text, since link previews don't run scripts). */
   previewTitle: 'Our world is bigger than we think.',
   previewDescription: 'A 10-minute game for two. Answer in secret, swap, and see how much is still waiting to be explored.',
-  setupHelper: 'This picks the questions most likely to surprise you.',
+  setupHelper: 'We use this to pick questions that are more likely to surprise you.',
   /** "Send link instead": the share sheet puts the link after this. */
   inviteShare: 'Our world is bigger than we think. Let’s find out.',
   inviteLine: (p: string) => `Have ${p} scan this with a phone camera. You’ll both get the same 12 questions.`,
@@ -26,7 +26,7 @@ export const copy = {
   progress: (n: number) => `${plural(n, 'place')} so far`,
   somewhereNew: 'Somewhere new?',
   partnerToo: (p: string) => `${p} is answering this one too.`,
-  skip: 'Skip this one',
+  skip: 'Skip, we’ll draw without it',
   tapToContinue: 'Tap to continue',
 
   sealedCounts: (places: number, dreams: number) => `${plural(places, 'place')} · ${plural(dreams, 'dream')}`,
@@ -37,7 +37,7 @@ export const copy = {
   revealReady: 'Ready? Hold one phone between you.',
   takeYourTime: 'Take your time. Tap when you’re ready.',
   askEachOther: 'Ask each other',
-  beenTogether: 'Been there together',
+  beenTogether: 'We’ve been together',
   notYet: 'Not yet',
   alreadyShare: 'A place you already share',
   newTo: (who: string, place: string) => `New to ${who}: ${place}. Added to your places to explore.`,
@@ -53,7 +53,7 @@ export const copy = {
   sameRegionNear: 'Different cities, close neighbours',
   twoGood: (noun: string) => `Two good ${noun}`,
   onlyOne: (who: string, city: string) => `${who} remembered this one: ${city}`,
-  beforeUs: (who: string, city: string) => `${who}, before you two: ${city}`,
+  beforeUs: (who: string, city: string) => `${who}, before us: ${city}`,
   beforeUsNone: (who: string) => `${who} skipped this one`,
   theirWorld: (who: string, city: string) => `${who}’s world: ${city}`,
   sameDreamSub: 'Added to your places to explore.',
@@ -64,29 +64,23 @@ export const copy = {
   onlyKeptSub: 'It’s in your shape too.',
   moreOfWorld: (who: string, cities: string) => `More of ${who}’s world: ${cities}`,
   yourShape: (n: number) => `Your shape: ${plural(n, 'place')}`,
-  thisIsOurWorld: 'This is your world',
+  thisIsOurWorld: 'This is our world',
 
   yourWorld: (name: string) => `${name}’s world`,
-  /** Names hidden: the title on the shared image (we voice) and on the in-app screen (you voice). */
   ourWorld: 'Our world',
-  yourWorldTitle: 'Your world',
   mine: 'Mine',
   yours: 'Yours',
-  toExplore: 'places you’re yet to explore in each other’s worlds',
+  toExplore: 'places still to explore in each other’s worlds',
   exploredAll: 'You’ve explored each other’s worlds. Time for new ones.',
-  // v10 captions: the shared image (the couple to their friends) and the in-app screen (the app to the couple)
-  captionImage: 'Places still waiting for us',
-  captionApp: ['Places you’re yet to explore', 'in each other’s worlds'] as const,
+  // v10: the poster speaks in the couple's voice, the same on the shared image and the in-app screen
+  posterCaption: 'Places still waiting for us',
   // v10 highlight line (replaces "Next:")
-  bothDreamWe: (place: string) => `We both dream of ${place}`,
-  bothDreamYou: (place: string) => `You both dream of ${place}`,
-  waitingWe: (place: string, origin: string) => `Waiting for us: ${place}, ${origin}`,
-  waitingYou: (place: string, origin: string) => `Waiting for you: ${place}, ${origin}`,
-  placesWaitingWe: 'We have places waiting',
-  placesWaitingYou: 'You have places waiting',
+  bothDream: (place: string) => `We both dream of ${place}`,
+  waitingFor: (place: string, origin: string) => `Waiting for us: ${place}, ${origin}`,
+  placesWaiting: 'We have places waiting',
   nextStopLine: (place: string) => `Next stop: ${place}`,
   yourPlacesToExplore: 'Your places to explore',
-  weWent: 'Been there',
+  weWent: 'We went',
   posterCta: 'What’s waiting in yours?',
   /** Every place either of you has been (not only the ★ ones), so it doesn't read as the legend's "Been together". */
   placesBetween: (places: number, countries: number) =>
@@ -98,10 +92,10 @@ export const copy = {
   shareNow: 'Share now',
   saveImage: 'Save image',
   playAgain: 'Play again',
-  backToOurWorld: 'Back to your world',
-  ourWorldBack: 'Your world',
+  backToOurWorld: 'Back to our world',
+  ourWorldBack: 'Our world',
   shareNextStop: 'Share “Next stop”',
-  spinButton: 'Spin to pick your next place',
+  spinButton: 'Spin to pick our next place',
   luckSays: 'Luck says:',
   spinAgain: 'Spin again',
   nextStop: 'Next stop:',
@@ -109,8 +103,7 @@ export const copy = {
   /** The prompt for a place from the "places you love" list, which has no question of its own. */
   lovedPrompt: 'What do you love about it?',
   legendTogether: 'Been together',
-  legendOne: 'One of you',
-  legendOneUs: 'One of us',
+  legendOne: 'One of us',
   legendNeither: 'Dreams',
   altText: (places: number, toExplore: number) =>
     `A glowing pink shape joining ${places} places on a faded world map, with each partner's own world in silver, and ${toExplore} places still to explore`,

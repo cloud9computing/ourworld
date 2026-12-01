@@ -4,7 +4,7 @@ import { buildWorld } from '../lib/shape/world';
 import { FORMATS, cardBox, posterSvg, type PosterFormat } from '../lib/shape/poster';
 import { loadFontCss, svgToPng } from '../lib/assets';
 import { mentions, type Person } from '../state/people';
-import { exploreCount, highlightLines, type ExploreEntry, type MergedPlace } from '../lib/explore';
+import { exploreCount, highlightLine, type ExploreEntry, type MergedPlace } from '../lib/explore';
 
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The build sequence (speclet v9, section 1), in ms from the last reveal card. */
@@ -42,11 +42,11 @@ export function Poster({ a, b, land, continentOf, explore, states, build = false
   const names: [string, string] = [a.name, b.name];
   const count = exploreCount(explore);
   const ex = useMemo(() => ({ count }), [count]);
-  const highlight = useMemo(() => highlightLines(explore, { showPlace, nextStop }), [explore, showPlace, nextStop]);
-  // what gets shared: the couple's voice, with the footer and link
+  const highlight = useMemo(() => highlightLine(explore, { showPlace, nextStop }), [explore, showPlace, nextStop]);
+  // what gets shared: with the footer and link
   const opts = (f: PosterFormat) => ({ format: f, names, showNames, showPlace, explore: ex, highlight, land, link });
   const building = phase === 'build';
-  // what the couple sees: the app's voice, cropped to the safe area, with the number card and its pill
+  // what the couple sees: the same poster, cropped to the safe area, with the number card and its pill
   const preview = useMemo(() => posterSvg(model, { ...opts('story'), variant: 'screen', build: building }), [model, showNames, showPlace, ex, highlight, land, link, building]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = useCallback(() => { setPhase('done'); onBuilt?.(); }, [onBuilt]);
