@@ -43,6 +43,8 @@ export type WorldOptions = {
    * globe's one shape joins every place in that world, dreams included, and every marker shows its state.
    */
   states?: { members: Place[]; state: PlaceState }[];
+  /** v13: centre the map here instead (the next stop), still fitted so every place sits inside the frame. */
+  centre?: LatLon;
 };
 
 /** Fraction of the frame radius kept clear around the farthest point (70 px on a 400 px chart). */
@@ -62,9 +64,9 @@ function tag(dots: Dot[], aIds: Set<number>, bIds: Set<number>): TaggedDot[] {
  * place with the gentlest lens that keeps markers 26 px apart on the large globe, then markers nudged apart.
  * Nudged once, at the large globe's scale, so a place sits in the same relative spot on all three globes.
  */
-function frame(dots: TaggedDot[], visited: TaggedDot[], extras: LatLon[] = []): { lens: Lens; project: Projection } {
+function frame(dots: TaggedDot[], visited: TaggedDot[], extras: LatLon[] = [], centredOn?: LatLon): { lens: Lens; project: Projection } {
   const all: LatLon[] = [...dots, ...extras];
-  const centre: LatLon = centreOf(visited.length ? visited : all) ?? { lat: 20, lon: 10 };
+  const centre: LatLon = centredOn ?? centreOf(visited.length ? visited : all) ?? { lat: 20, lon: 10 };
   const lens = all.length ? chooseLens(centre, all) : { centre, rhoMax: Math.PI / 2, k: 0 };
   const project = lensProjection(lens);
   const at = nudge(dots.map(project));
@@ -89,7 +91,7 @@ export function fitView(points: XY[], extras: XY[] = [], margin = MARGIN, minRea
 export function buildWorld(a: PersonPlaces, b?: PersonPlaces, options: WorldOptions | ((cc: string) => string) = {}): WorldModel {
   const opts: WorldOptions = typeof options === 'function' ? { continentOf: options } : options;
   const continentOf = opts.continentOf ?? (() => '');
-  if (opts.states) return statedWorld(a, b, opts.states, continentOf, opts.mentions);
+  if (opts.states) return statedWorld(a, b, opts.states, continentOf, opts.mentions, opts.centre);
   const va = a.visited, vb = b?.visited ?? [];
   const dots = tag(mergeNearby([...va, ...vb]), new Set(va.map(p => p.id)), new Set(vb.map(p => p.id)));
   const da = a.dreams, db = b?.dreams ?? [];
@@ -142,7 +144,7 @@ export function featuredPlace<T extends Place & { members: Place[]; who: string 
 
 /** v7: one shape per globe joining every place in that world (dreams included), each place with its state. */
 function statedWorld(a: PersonPlaces, b: PersonPlaces | undefined, states: { members: Place[]; state: PlaceState }[],
-  continentOf: (cc: string) => string, mentions: Place[] | undefined): WorldModel {
+  continentOf: (cc: string) => string, mentions: Place[] | undefined, at?: LatLon): WorldModel {
   const idsOf = (p?: PersonPlaces) => new Set([...(p?.visited ?? []), ...(p?.dreams ?? [])].map(x => x.id));
   const aIds = idsOf(a), bIds = idsOf(b);
   const visitedIds = new Set([...a.visited, ...(b?.visited ?? [])].map(x => x.id));
@@ -152,7 +154,7 @@ function statedWorld(a: PersonPlaces, b: PersonPlaces | undefined, states: { mem
       who: inA && inB ? 'both' : inA ? 'a' : 'b' };
   });
   // the centre comes from places someone has been (★ and ◉), never from dreams (○)
-  const { lens, project } = frame(dots, dots.filter(d => d.state !== 'neither'));
+  const { lens, project } = frame(dots, dots.filter(d => d.state !== 'neither'), [], at);
   const mine = (who: 'a' | 'b') => dots.filter(d => d.who === who || d.who === 'both');
   const shapeA = outline(mine('a'), project);
   const shapeB = b ? outline(mine('b'), project) : { kind: 'empty' as const };

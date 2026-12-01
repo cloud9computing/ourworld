@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { byId, promptFor } from '../data/bank';
-import { distanceLine, sentence, type ExploreEntry, type MergedPlace } from '../lib/explore';
+import { distanceLine, sentence, stateCounts, type ExploreEntry, type MergedPlace } from '../lib/explore';
 import type { City } from '../lib/places/index';
 import type { WorldModel } from '../lib/shape/world';
 import type { Decision } from '../lib/picks';
@@ -16,9 +16,10 @@ const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(pre
 const T = { title: 800, merge: 2400, tour: 4000, settle: 7500, done: 9000 };
 type Phase = 'dim' | 'title' | 'merge' | 'tour' | 'settle' | 'short' | 'done';
 
-/** "★ BEEN TOGETHER · ◉ TO SHOW EACH OTHER · ○ SOMEDAY", with the real markers. */
-const legendHtml = (['together', 'one', 'neither'] as const).map(st =>
-  `<span><svg viewBox="-10 -10 20 20" width="16" height="16">${markerSvg(st, { x: 0, y: 0 }, 1.9).replace(/fill="#0B0A12"/g, 'fill="none"')}</svg>${st === 'together' ? copy.legendTogether : st === 'one' ? copy.legendOne : copy.legendNeither}</span>`).join('');
+type State = 'together' | 'one' | 'neither';
+const STATES: State[] = ['together', 'one', 'neither'];
+const legendLabel = (st: State) => (st === 'together' ? copy.legendTogether : st === 'one' ? copy.legendOne : copy.legendNeither);
+const markerIcon = (st: State) => `<svg viewBox="-10 -10 20 20" width="13" height="13">${markerSvg(st, { x: 0, y: 0 }, 1.9).replace(/fill="#0B0A12"/g, 'fill="none"')}</svg>`;
 
 const shareIcon = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
@@ -27,18 +28,27 @@ const shareIcon = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><p
  * and what's next (the places still waiting, and "Where to first?"). Straight after the reveal it opens with the
  * merge, the tour and the count-up (section 3).
  */
-export function World({ model, names, states, explore, count, together, round, land, centre, opening, decision,
-  onOpened, onWhereFirst, onOnlyOne, onMakePoster, onPickAgain, onList, onPlayAgain, onShared }: {
-  model: WorldModel; names: [string, string]; states: MergedPlace[]; explore: ExploreEntry[]; count: number;
+export function World({ model, shareModel, names, states, explore, together, round, land, centre, opening, decision, update,
+  onOpened, onWhereFirst, onOnlyOne, onPickAgain, onList, onPlayAgain, onShared }: {
+  model: WorldModel;
+  /** The model for the shared image: turned to the next stop once there's a decision. */
+  shareModel: WorldModel;
+  names: [string, string]; states: MergedPlace[]; explore: ExploreEntry[];
   together: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
   /** Play the opening (only straight after the reveal). */
   opening: boolean;
   /** Where to go first, once decided (this session only). */
   decision?: Decision;
-  onOpened: () => void; onWhereFirst: () => void; onOnlyOne: (place: City) => void; onMakePoster: () => void;
+  /** Shared already this session, and the image has changed since: a pink dot on the share icon (v13 section 5). */
+  update?: boolean;
+  onOpened: () => void; onWhereFirst: () => void; onOnlyOne: (place: City) => void;
   onPickAgain: () => void; onList: () => void; onPlayAgain: () => void; onShared: () => void;
 }) {
   const globe = useRef<GlobeHandle>(null);
+  // the legend: a count for each kind of place (◉ + ○ is the hero number), and each item filters the globe
+  const counts = useMemo(() => stateCounts(states), [states]);
+  const count = counts.one + counts.neither;
+  const [only, setOnly] = useState<State | undefined>();
   const [phase, setPhase] = useState<Phase>(() => (!opening ? 'done' : reduceMotion() ? 'short' : 'dim'));
   const [shown, setShown] = useState(() => (opening ? 0 : count));
   const [selected, setSelected] = useState<number | undefined>();
@@ -104,11 +114,13 @@ export function World({ model, names, states, explore, count, together, round, l
       {/* part 1: what we have */}
       <header className="w-head">
         <h1 className="w-title">{copy.thisIsOurWorld}</h1>
-        <button className="w-share" aria-label="Share our poster" onClick={() => setSheet(true)}>{shareIcon}</button>
+        <button className={`w-share ${update ? 'has-update' : ''}`} aria-label={update ? copy.shareUpdate : copy.shareOurWorld} onClick={() => setSheet(true)}>
+          {shareIcon}{update && <span className="dot" aria-hidden />}
+        </button>
       </header>
       <div className="w-stage">
         <div className="w-globe">
-          <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} intro={opening && phase !== 'short' ? 'tour' : 'still'}
+          <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected} only={only} intro={opening && phase !== 'short' ? 'tour' : 'still'}
             onPick={id => { if (opened) pick(id); }} onTapEmpty={() => setSelected(undefined)}
             label={`A globe with every place in our world: ${states.length} places`} />
         </div>
@@ -120,7 +132,15 @@ export function World({ model, names, states, explore, count, together, round, l
           </div>
         )}
       </div>
-      <div className="eg-legend w-legend" aria-hidden dangerouslySetInnerHTML={{ __html: legendHtml }} />
+      <div className="eg-legend w-legend" role="group" aria-label="Show only">
+        {STATES.map(st => (
+          <button key={st} className={`w-filter ${only === st ? 'on' : ''}`} aria-pressed={only === st}
+            onClick={() => setOnly(o => (o === st ? undefined : st))}>
+            <span dangerouslySetInnerHTML={{ __html: markerIcon(st) }} aria-hidden />
+            <span className="w-count">{counts[st]}</span> {legendLabel(st)}
+          </button>
+        ))}
+      </div>
 
       {/* part 2: what's next */}
       {count > 0 || decision ? (
@@ -129,7 +149,7 @@ export function World({ model, names, states, explore, count, together, round, l
           <span className="w-caption">{copy.posterCaption}</span>
           {decision && <p className="w-next">{copy.nextStopLine(decision.place.name)}</p>}
           {decision ? (<>
-            <button className="primary" onClick={onMakePoster}>{copy.makePoster}</button>
+            <button className="primary" onClick={() => setSheet(true)}>{copy.shareNextStop}</button>
             <button className="link center" onClick={onPickAgain}>{copy.pickAgain}</button>
           </>) : last ? (
             <button className="primary" onClick={() => onOnlyOne(last.place)}>{copy.thatsNextStop}</button>
@@ -139,7 +159,7 @@ export function World({ model, names, states, explore, count, together, round, l
         </section>
       ) : (<>
         <p className="line center">{copy.exploredTogether}</p>
-        <button className="primary" onClick={onMakePoster}>{copy.makePoster}</button>
+        <button className="primary" onClick={() => setSheet(true)}>{copy.shareOurWorld}</button>
       </>)}
       <div className="row foot-links">
         <button className="link" onClick={onList}>{copy.ourList}</button>
@@ -162,8 +182,8 @@ export function World({ model, names, states, explore, count, together, round, l
           </div>
         </section>
       )}
-      {sheet && <ShareSheet model={model} names={names} explore={explore} count={count} decision={decision} land={land}
-        onClose={() => setSheet(false)} onShared={onShared} />}
+      {sheet && <ShareSheet model={shareModel} names={names} explore={explore} counts={counts} decision={decision} land={land}
+        update={update} onClose={() => setSheet(false)} onShared={onShared} />}
     </main>
   );
 }

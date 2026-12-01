@@ -1,10 +1,10 @@
-// Speclet v10: poster layout, in one voice: the couple's ("one of us"), on the shared image and the in-app screen.
+// The couple's voice everywhere (v12), and the shared image (v13).
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
 import { copy } from '../src/data/copy';
 import { BANK, originText } from '../src/data/bank';
-import { highlightLine, weVoice, type ExploreEntry } from '../src/lib/explore';
-import { posterSvg, LAYOUT, SCREEN_VIEW } from '../src/lib/shape/poster';
+import { highlightLine, nextStopLines, weVoice, type ExploreEntry } from '../src/lib/explore';
+import { posterSvg, LAYOUT } from '../src/lib/shape/poster';
 import { buildWorld } from '../src/lib/shape/world';
 import type { City } from '../src/lib/places/index';
 
@@ -17,24 +17,19 @@ const E = (place: City, bothDream: boolean, origin: string, went = false): Explo
 const texts = (svg: string) => [...svg.matchAll(/<text[^>]*\by="(-?[\d.]+)"[^>]*>(.*?)<\/text>/g)]
   .map(m => ({ y: Number(m[1]), t: m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim() })).filter(x => x.t);
 
-describe('the highlight line (v10 section 5)', () => {
-  const list = [E(chennai, false, 'where Kabir was happiest as a kid'), E(kyoto, true, 'you both dream of it'), E(lima, false, 'a place Aanya loves')];
-  it('prefers a dream you both named', () => {
+describe('the highlight line before a decision (v10, v13)', () => {
+  const list = [E(chennai, false, 'where Kabir was happiest as a kid'), E(kyoto, true, 'we both dream of it'), E(lima, false, 'a place Aanya loves')];
+  it('prefers a dream we both named', () => {
     expect(highlightLine(list, { showPlace: true })).toBe('We both dream of Kyoto');
   });
   it('otherwise the first place to explore, with where it came from', () => {
     expect(highlightLine([list[0], list[2]], { showPlace: true })).toBe('Waiting for us: Chennai, where Kabir was happiest as a kid');
   });
-  it('becomes "Next stop" once decided', () => {
-    expect(highlightLine(list, { showPlace: true, decision: { place: { ...list[0].place, name: 'Bali' }, how: 'globe' } })).toBe('Next stop: Bali · the globe decided');
-  });
-  it('names no place when place names are hidden', () => {
-    expect(highlightLine(list, { showPlace: false, decision: { place: list[0].place, how: 'same' } })).toBe('We have places waiting');
-  });
-  it('is left out when nothing is left to explore', () => {
+  it('is left out with place names hidden (the caption above already says it) or nothing left', () => {
+    expect(highlightLine(list, { showPlace: false })).toBeUndefined();
     expect(highlightLine([E(goa, false, 'x', true)], { showPlace: true })).toBeUndefined();
   });
-  it('puts every origin phrase in the couple’s own voice for the poster', () => {
+  it('puts every origin phrase in the couple’s own voice', () => {
     for (const q of BANK) {
       if (!q.origin) continue;
       const we = weVoice(originText(q, 'Aanya', 'Kabir'));
@@ -42,68 +37,67 @@ describe('the highlight line (v10 section 5)', () => {
     }
     expect(weVoice('where you laughed hardest')).toBe('where we laughed hardest');
     expect(weVoice('the trip that changed you')).toBe('the trip that changed us');
-    expect(weVoice('where Aanya wants to spend your next anniversary')).toBe('where Aanya wants to spend our next anniversary');
   });
 });
 
-describe('poster layout (v10 sections 2 and 3)', () => {
-  const w = buildWorld({ name: 'A', visited: [goa, chennai], dreams: [kyoto] }, { name: 'B', visited: [goa, lima], dreams: [kyoto] });
-  const highlight = 'We both dream of Kyoto';
-  const make = (variant: 'image' | 'screen', format: 'story' | 'feed' = 'story', count = 3) =>
-    posterSvg(w, { format, variant, names: ['Aanya', 'Kabir'], showNames: true, showPlace: true, explore: { count }, highlight, land: [], link: 'https://ourworld.example/s' });
+describe('the shared image (v13 section 4)', () => {
+  const people = [{ name: 'A', visited: [goa, chennai], dreams: [kyoto] }, { name: 'B', visited: [goa, lima], dreams: [kyoto] }];
+  const states = [
+    { members: [goa], state: 'together' as const }, { members: [chennai], state: 'one' as const },
+    { members: [lima], state: 'one' as const }, { members: [kyoto], state: 'neither' as const },
+  ];
+  const counts = { together: 1, one: 2, neither: 1 };
+  const world = (centre?: City) => buildWorld(people[0], people[1], { states, mentions: [goa], centre });
+  const before = (format: 'story' | 'feed' = 'story', showPlace = true) =>
+    posterSvg(world(), { format, names: ['Ravi', 'Tara'], showNames: true, showPlace, counts, highlight: showPlace ? 'We both dream of Kyoto' : undefined, land: [], link: 'https://ourworld.cloud9trt.workers.dev/s' });
+  const after = (how: 'same' | 'chosen' | 'globe' = 'same', format: 'story' | 'feed' = 'story', showPlace = true) =>
+    posterSvg(world(kyoto), { format, names: ['Ravi', 'Tara'], showNames: true, showPlace, counts,
+      nextStop: { ...nextStopLines({ place: kyoto, how }, showPlace), placeId: kyoto.id }, land: [], link: 'https://ourworld.cloud9trt.workers.dev/s' });
+  const sizes = (svg: string) => [...svg.matchAll(/<text[^>]*font-size="(\d+)"[^>]*>(.*?)<\/text>/g)].map(m => ({ size: Number(m[1]), t: m[2].replace(/<[^>]+>/g, '').trim() }));
 
-  it('keeps everything that matters inside y = 250 to 1670 on the story', () => {
-    for (const v of ['image', 'screen'] as const) for (const { y, t } of texts(make(v))) {
-      expect(y, t).toBeGreaterThanOrEqual(250);
-      expect(y, t).toBeLessThanOrEqual(1670);
-    }
-    // the in-app screen is cropped tight around its content: nothing may fall outside the crop
-    for (const { y, t } of texts(make('screen'))) {
-      const size = Number(make('screen').match(new RegExp(`y="${y}"[^>]*font-size="(\\d+)"`))?.[1] ?? 20);
-      expect(y - size * 0.8, t).toBeGreaterThanOrEqual(SCREEN_VIEW.y);
-      expect(y + size * 0.25, t).toBeLessThanOrEqual(SCREEN_VIEW.y + SCREEN_VIEW.h);
-    }
-  });
-  it('runs names, small globes, large globe, legend, number, caption, highlight, bottom', () => {
-    const L = LAYOUT.story;
-    const order = [L.names, L.small.cy, L.big.cy, L.legend, L.hero, L.caption, L.highlight, L.footer];
+  it('before a decision: names, globe, legend with counts, the number, the caption, the highlight, the footer', () => {
+    const t = texts(before()), yOf = (re: RegExp) => t.find(x => re.test(x.t))!.y;
+    const order = [/Ravi & Tara/, /BEEN TOGETHER/, /^3$/, /PLACES STILL WAITING FOR US/, /We both dream of Kyoto/, /What’s waiting in yours/, /ourworld/].map(yOf);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    const t = texts(make('image'));
-    const yOf = (s: string) => t.find(x => x.t.includes(s))!.y;
-    expect(yOf('Aanya & Kabir')).toBeLessThan(yOf('Aanya’s world'));
-    expect(yOf('BEEN TOGETHER')).toBeLessThan(yOf('3'));
-    expect(yOf('3')).toBeLessThan(yOf('PLACES STILL WAITING FOR US'));
-    expect(yOf('PLACES STILL WAITING FOR US')).toBeLessThan(yOf('We both dream of Kyoto'));
-    expect(yOf('We both dream of Kyoto')).toBeLessThan(yOf('What’s waiting in yours?'));
+    expect(before()).not.toMatch(/id="pac"|id="pbc"/); // no small globes
   });
-  it('shared image: the footer with the link, nothing tappable', () => {
-    for (const f of ['story', 'feed'] as const) {
-      const s = make('image', f), t = texts(s).map(x => x.t);
-      expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto', 'What’s waiting in yours?', 'ourworld.example/s']));
-      expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
+  it('after a decision: the next stop leads, as the biggest text, then how it was decided', () => {
+    const svg = after(), t = texts(svg), yOf = (re: RegExp) => t.find(x => re.test(x.t))!.y;
+    const order = [/Ravi & Tara/, /^Next stop: Kyoto$/, /We both picked it/, /BEEN TOGETHER/, /3 PLACES STILL WAITING FOR US/, /What’s waiting in yours/].map(yOf);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    const biggest = sizes(svg).sort((x, y) => y.size - x.size)[0];
+    expect(biggest.t).toBe('Next stop: Kyoto');
+    expect(texts(after('chosen')).map(x => x.t)).toContain('We chose it together.');
+    expect(texts(after('globe')).map(x => x.t)).toContain('The globe decided.');
+  });
+  it('labels only the next stop, and glows its marker', () => {
+    const svg = after();
+    expect((svg.match(/class="place-label"/g) ?? []).length).toBeLessThanOrEqual(1);
+    if (svg.includes('place-label')) expect(svg).toMatch(/class="place-label".*KYOTO/);
+    expect(svg).toContain('class="focus-glow"');
+  });
+  it('turning off place names: "Next stop: somewhere new", and no label', () => {
+    const svg = after('same', 'story', false);
+    expect(texts(svg).map(x => x.t)).toContain('Next stop: somewhere new');
+    expect(svg).not.toContain('place-label');
+    expect(svg).not.toContain('Kyoto');
+  });
+  it('keeps everything that matters inside y = 250 to 1670 on the story, with a link at least 22 px tall', () => {
+    for (const svg of [before(), after()]) {
+      for (const { y, t } of texts(svg)) { expect(y, t).toBeGreaterThanOrEqual(250); expect(y, t).toBeLessThanOrEqual(1670); }
+      const link = svg.match(/class="poster-link"[^>]*font-size="(\d+)"/)!;
+      expect(Number(link[1]) * 0.7).toBeGreaterThanOrEqual(22); // cap height of the monospace link
     }
-    expect(texts(make('image', 'feed')).map(x => x.t)).not.toContain('Aanya’s world');
   });
-  it('in-app screen: the same words as the image, with no footer or link (v12: no card or pill)', () => {
-    const s = make('screen'), t = texts(s).map(x => x.t);
-    expect(t).toEqual(expect.arrayContaining(['PLACES STILL WAITING FOR US', 'TO SHOW EACH OTHER', 'SOMEDAY', 'We both dream of Kyoto']));
-    expect(s).not.toMatch(/number-card|class="pill"|Where to first/);
-    expect(t).not.toContain(copy.posterCta);
-    expect(s).not.toContain('ourworld.example');
+  it('fits the globe so every marker sits fully inside it, turned to the next stop after a decision', () => {
+    for (const w of [world(), world(kyoto)]) for (const d of w.dots) expect(Math.hypot(d.at!.x, d.at!.y)).toBeLessThan(0.95);
+    const w = world(kyoto);
+    expect(w.lens.centre).toMatchObject({ lat: kyoto.lat, lon: kyoto.lon });
   });
-  it('speaks in one voice on both: never "you" except the footer question', () => {
-    for (const v of ['image', 'screen'] as const) {
-      const t = texts(make(v)).map(x => x.t).filter(x => x !== copy.posterCta);
-      expect(t.join(' | '), v).not.toMatch(/\b(you|your|you’re)\b/i);
-    }
-  });
-  it('nothing left to explore: the places explored together, no highlight line', () => {
-    const s = make('screen', 'story', 0);
-    expect(texts(s).map(x => x.t)).toContain(copy.exploredTogether.toUpperCase());
-  });
-  it('drops the stats line and the separate world title', () => {
-    const t = texts(make('image')).map(x => x.t).join(' | ');
-    expect(t).not.toMatch(/places between you|countries/);
+  it('post format: the same content, in the same order, with a smaller globe', () => {
+    expect(LAYOUT.feed.before.big.r).toBeLessThan(LAYOUT.story.before.big.r);
+    const t = texts(after('same', 'feed')).map(x => x.t);
+    expect(t).toEqual(expect.arrayContaining(['Next stop: Kyoto', 'We both picked it. Without a word.', '3 PLACES STILL WAITING FOR US', 'What’s waiting in yours?']));
   });
 });
 

@@ -209,23 +209,32 @@ export function weVoice(origin: string): string {
 }
 
 /**
- * The poster's highlight line (v12 section 7). Once the couple has decided where to go first: "Next stop: Kyoto ·
- * we both picked it" (or "· we chose it together", "· the globe decided"). Before: the first dream both named, or
- * the first place in the explore list with where it came from. Place names hidden: "We have places waiting".
- * Nothing left to explore: no line.
+ * The shared image's highlight line before a decision (v10, v13): the first dream both named, or the first place
+ * in the explore list with where it came from. Place names hidden, or nothing left to explore: no line (the caption
+ * right above already says "places still waiting for us", and a line mustn't repeat it).
  */
-export function highlightLine(entries: ExploreEntry[], o: { showPlace: boolean; decision?: Decision }): string | undefined {
+export function highlightLine(entries: ExploreEntry[], o: { showPlace: boolean }): string | undefined {
   const open = entries.filter(e => !e.went);
-  if (!open.length && !o.decision) return undefined;
-  if (!o.showPlace) return copy.placesWaiting;
-  if (o.decision) {
-    const name = o.decision.place.name;
-    return o.decision.how === 'same' ? copy.nextStopSame(name) : o.decision.how === 'globe' ? copy.nextStopGlobe(name) : copy.nextStopChosen(name);
-  }
+  if (!open.length || !o.showPlace) return undefined;
   const dream = open.find(e => e.bothDream);
   if (dream) return copy.bothDream(dream.place.name);
   const first = open[0];
   return copy.waitingFor(first.place.name, weVoice(first.origin));
+}
+
+/** After a decision, the next stop leads the shared image (v13 section 4): "Next stop: Marrakesh", then how. */
+export function nextStopLines(d: Decision, showPlace: boolean): { hero: string; sub: string } {
+  return {
+    hero: showPlace ? copy.nextStopLine(d.place.name) : copy.nextStopSomewhere,
+    sub: d.how === 'same' ? copy.decidedSame : d.how === 'globe' ? copy.decidedGlobe : copy.decidedChosen,
+  };
+}
+
+/** How many places are in each state, after merging nearby places (v13 section 1). ◉ + ○ is the hero number. */
+export function stateCounts(states: { state: PlaceState }[]): { together: number; one: number; neither: number } {
+  const c = { together: 0, one: 0, neither: 0 };
+  for (const m of states) c[m.state]++;
+  return c;
 }
 
 /** Capitalise the first letter: "we both dream of it" → "We both dream of it". */

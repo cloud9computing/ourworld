@@ -5,6 +5,9 @@ import type { City } from '../lib/places/index';
 import { comparePicks, decideBetween, globeChoice, type Decision, type Pick } from '../lib/picks';
 import { Globe, type GlobeHandle } from '../components/Globe';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
+import { ShareSheet } from '../components/ShareSheet';
+import type { WorldModel } from '../lib/shape/world';
+import type { MergedPlace } from '../lib/explore';
 
 type Stage =
   | { kind: 'pick'; turn: 0 | 1 }
@@ -20,7 +23,15 @@ type Stage =
  * then the reveal: a match, or two good ideas to choose between, or the globe decides (50/50).
  * `only`: one place left, so there's nothing to pick: straight to the result.
  */
-export function Picks({ entries, order, land, bot, only, onDecided, onPoster, onCancel }: {
+/** What the result screens need to share the next stop, and the globe behind their card (v13). */
+export type ShareKit = {
+  /** The model for the shared image, turned to the next stop. */
+  modelFor: (d: Decision) => WorldModel;
+  names: [string, string]; states: MergedPlace[]; counts: { together: number; one: number; neither: number };
+  update: boolean; onShared: () => void;
+};
+
+export function Picks({ entries, order, land, bot, only, share, onDecided, onBack, onCancel }: {
   entries: ExploreEntry[];
   /** Who picks first and second. */
   order: [string, string];
@@ -28,8 +39,19 @@ export function Picks({ entries, order, land, bot, only, onDecided, onPoster, on
   /** Single-player: the bot is this partner and picks by itself. */
   bot?: string;
   only?: City;
-  onDecided: (d: Decision) => void; onPoster: () => void; onCancel: () => void;
+  share: ShareKit;
+  onDecided: (d: Decision) => void;
+  /** "Back to our world" from a result screen. */
+  onBack: () => void; onCancel: () => void;
 }) {
+  const [sheet, setSheet] = useState<Decision | undefined>();
+  // every result screen: share our next stop (the sheet, directly), or go back to our world
+  const finish = (d: Decision) => (<>
+    <button className="primary push" onClick={() => setSheet(d)}>{copy.shareNextStop}</button>
+    <button className="link center" onClick={onBack}>{copy.backToWorld}</button>
+    {sheet && <ShareSheet model={share.modelFor(sheet)} names={share.names} explore={entries} counts={share.counts} decision={sheet}
+      land={land} update={share.update} onClose={() => setSheet(undefined)} onShared={share.onShared} />}
+  </>);
   const open = useMemo(() => entries.filter(e => !e.went), [entries]);
   const [stage, setStage] = useState<Stage>(() => (only ? { kind: 'result', decision: { place: only, how: 'only' } } : { kind: 'pick', turn: 0 }));
   const [picks, setPicks] = useState<Pick[]>([]);
@@ -81,14 +103,13 @@ export function Picks({ entries, order, land, bot, only, onDecided, onPoster, on
     const place = stage.decision.place;
     return (<main className="screen picks">
       <p className="eyebrow center">{copy.pickEyebrow}</p>
-      <div className="cards one discovered">
-        <span className="ring r1" aria-hidden /><span className="ring r2" aria-hidden />
+      <ResultStage place={place} states={share.states} land={land} rings>
         <PlaceCard label={copy.bothPicked} city={place} land={land} cls="discover" />
-      </div>
+      </ResultStage>
       <p className="hero-line center">{copy.weBothPicked(place.name)}</p>
       <p className="sub center">{copy.noWord}</p>
       <PromptCard ask="each other" text={copy.firstThing} />
-      <button className="primary push" onClick={onPoster}>{copy.makePoster}</button>
+      {finish(stage.decision)}
     </main>);
   }
 
@@ -113,17 +134,19 @@ export function Picks({ entries, order, land, bot, only, onDecided, onPoster, on
   }
 
   if (stage.kind === 'spin') {
-    return <GlobeDecides picks={[picks[0], picks[1]]} land={land} onDone={d => onDecided(d)} onPoster={onPoster} />;
+    return <GlobeDecides picks={[picks[0], picks[1]]} land={land} onDone={d => onDecided(d)} finish={finish} />;
   }
 
   // the result: chosen by hand, or the one place left
   const d = stage.decision;
   return (<main className="screen picks">
     <p className="eyebrow center">{copy.pickEyebrow}</p>
-    <div className="cards one matched"><PlaceCard label={d.by ? copy.pickLabel(d.by) : copy.nextStop.replace(':', '')} city={d.place} land={land} cls="glow" /></div>
+    <ResultStage place={d.place} states={share.states} land={land}>
+      <PlaceCard label={d.by ? copy.pickLabel(d.by) : copy.bothPicked} city={d.place} land={land} cls="glow" />
+    </ResultStage>
     <p className="hero-line center">{copy.nextStopLine(d.place.name)}</p>
     <p className="sub center">{d.how === 'only' ? copy.oneLeft : copy.choseTheirPick(d.by!)}</p>
-    <button className="primary push" onClick={onPoster}>{copy.makePoster}</button>
+    {finish(d)}
   </main>);
 }
 
@@ -166,7 +189,7 @@ function PickScreen({ who, other, entries, land, onLock, onCancel }: {
 }
 
 /** The tie-break (v12 section 6): the globe shows only the two picks, spins and slows, and lands on one, 50/50. */
-function GlobeDecides({ picks, land, onDone, onPoster }: { picks: [Pick, Pick]; land: ArrayLike<number>; onDone: (d: Decision) => void; onPoster: () => void }) {
+function GlobeDecides({ picks, land, onDone, finish }: { picks: [Pick, Pick]; land: ArrayLike<number>; onDone: (d: Decision) => void; finish: (d: Decision) => JSX.Element }) {
   const globe = useRef<GlobeHandle>(null);
   const [hl, setHl] = useState<number | undefined>(picks[0].place.id);
   const [result, setResult] = useState<Decision | undefined>();
@@ -202,7 +225,30 @@ function GlobeDecides({ picks, land, onDone, onPoster }: { picks: [Pick, Pick]; 
     {result && (<>
       <p className="hero-line center">{copy.nextStopLine(result.place.name)}</p>
       <p className="sub center">{copy.globePicked(result.by!, result.other!.name)}</p>
-      <button className="primary push" onClick={onPoster}>{copy.makePoster}</button>
+      {finish(result)}
     </>)}
   </main>);
+}
+
+/**
+ * A result card with our world behind it (v13 section 3): the globe from "This is our world", faded, turns and zooms
+ * in over about 1.5 s until the chosen place sits centred behind the card, its marker pulsing. Pink rings, when
+ * asked for, stay inside this stage, behind the card, so they never cross any text.
+ */
+function ResultStage({ place, states, land, rings = false, children }: {
+  place: City; states: MergedPlace[]; land: ArrayLike<number>; rings?: boolean; children: JSX.Element;
+}) {
+  const globe = useRef<GlobeHandle>(null);
+  const pins = useMemo(() => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, name: m.place.name, big: m.bothDream, state: m.state })), [states]);
+  const target = useMemo(() => states.find(m => m.members.some(x => x.id === place.id))?.place.id ?? place.id, [states, place]);
+  useEffect(() => { globe.current?.focus(target, 1500, 2.2); }, [target]);
+  return (
+    <div className="result-stage">
+      <div className="result-globe" aria-hidden>
+        <Globe ref={globe} land={land} pins={pins} selected={target} intro="still" onPick={() => { /* behind the card */ }} onTapEmpty={() => { /* behind the card */ }} label="" />
+      </div>
+      {rings && <><span className="ring r1" aria-hidden /><span className="ring r2" aria-hidden /></>}
+      <div className="cards one result-card">{children}</div>
+    </div>
+  );
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { setFor, byId } from '../src/data/bank';
-import { beenKey, exploreCount, exploreList, nextToExplore, placeStates, type StateArgs } from '../src/lib/explore';
+import { beenKey, exploreCount, exploreList, nextToExplore, placeStates, stateCounts, type StateArgs } from '../src/lib/explore';
 import { buildWorld } from '../src/lib/shape/world';
-import { placeLabel, posterSvg } from '../src/lib/shape/poster';
+import { posterSvg } from '../src/lib/shape/poster';
 import type { City } from '../src/lib/places/index';
 import type { Person } from '../src/state/people';
 
@@ -100,95 +100,64 @@ describe('places to explore (the ◉ and ○ places)', () => {
   });
 });
 
-describe('poster (speclet v7)', () => {
+describe('shared image markers (v7, v13)', () => {
   const states = placeStates(args);
   const world = buildWorld(ravi.places, tara.places, { states, mentions: [...ravi.ordered, ...tara.ordered] });
   const list = exploreList(args);
-  const ex = (count = exploreCount(list)) => ({ count, next: list[0] && { name: list[0].place.name, origin: list[0].posterOrigin } });
-  const svgOf = (format: 'story' | 'feed' = 'story', showPlace = true, explore: { count: number; next?: { name: string; origin: string } } = ex(), w = world) =>
-    posterSvg(w, { format, names: ['Ravi', 'Tara'], showNames: true, showPlace, explore, land: [], link: 'https://x.example/s' });
+  const svgOf = (format: 'story' | 'feed' = 'story', showPlace = true, w = world, st = states) =>
+    posterSvg(w, { format, names: ['Ravi', 'Tara'], showNames: true, showPlace, counts: stateCounts(st), land: [], link: 'https://x.example/s' });
   const texts = (svg: string) => [...svg.matchAll(/>([^<]+)</g)].map(m => m[1].trim()).filter(Boolean);
   const count = (svg: string, re: RegExp) => (svg.match(re) ?? []).length;
-  const largeGlobe = (svg: string) => svg.slice(svg.indexOf('id="poc"'), svg.indexOf('class="legend"'));
+  const globeOf = (svg: string) => svg.slice(svg.indexOf('id="poc"'), svg.indexOf('class="legend"'));
 
-  it('the hero number equals the ◉ and ○ markers on the large globe', () => {
+  it('the hero number equals the ◉ and ○ markers on the globe, and the legend counts add up', () => {
     const svg = svgOf();
-    const rings = count(largeGlobe(svg), /class="explore-ring[^"]*"/g);
+    const rings = count(globeOf(svg), /class="explore-ring[^"]*"/g);
     expect(rings).toBe(exploreCount(list));
     expect(texts(svg)).toContain(String(rings));
-    expect(count(largeGlobe(svg), /data-state="one"/g)).toBe(list.filter(e => e.state === 'one').length);
-    expect(count(largeGlobe(svg), /data-state="neither"/g)).toBe(list.filter(e => e.state === 'neither').length);
+    const c = stateCounts(states);
+    expect(c.one + c.neither).toBe(rings);
+    expect(count(globeOf(svg), /data-state="one"/g)).toBe(c.one);
+    expect(count(globeOf(svg), /data-state="neither"/g)).toBe(c.neither);
   });
 
-  it('draws one shape per globe and no dashed or dotted lines anywhere', () => {
+  it('has no small globes, no outline shape and no dashed lines', () => {
     const svg = svgOf();
+    expect(svg).not.toMatch(/id="pac"|id="pbc"/);
     expect(svg).not.toMatch(/stroke-dasharray/);
-    expect(svg).not.toMatch(/class="ghost"/);
-    // each globe: one filled outline (plus the large globe's blurred glow copy of the same path)
-    for (const id of ['pa', 'pb']) {
-      const part = svg.slice(svg.indexOf(`id="${id}c"`), svg.indexOf('</g>', svg.indexOf(`id="${id}c"`) + 200));
-      expect(count(part, /<path d="M[^"]*Z" fill=/g)).toBe(1); // the drawn outline (the clipping copy in <defs> has no fill)
-    }
+    expect(count(globeOf(svg), /<path d="M[^"]*Z" fill=/g)).toBe(0);
   });
 
-  it('includes dreams in each partner\'s shape, and the large shape contains every place on both small globes', () => {
-    const ids = (who: 'a' | 'b') => world.dots.filter(d => d.who === who || d.who === 'both').flatMap(d => d.members.map(m => m.id));
-    expect(ids('a')).toContain(kyoto.id); // Ravi's dream is in Ravi's world
-    const all = new Set(world.dots.flatMap(d => d.members.map(m => m.id)));
-    for (const id of [...ids('a'), ...ids('b')]) expect(all.has(id)).toBe(true);
+  it.each(['story', 'feed'] as const)('%s: the legend shows a count for each kind of place', format => {
+    const svg = svgOf(format), c = stateCounts(states);
+    const legend = svg.slice(svg.indexOf('class="legend"'));
+    expect([...legend.matchAll(/class="legend-count"[^>]*>(\d+) </g)].map(m => Number(m[1]))).toEqual([c.together, c.one, c.neither]);
+    expect(texts(svg)).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'TO SHOW EACH OTHER', 'SOMEDAY']));
   });
 
-  it('shows the same marker for a place on every globe', () => {
-    const svg = svgOf();
-    const states = (part: string) => [...part.matchAll(/data-state="(\w+)"/g)].map(m => m[1]).sort();
-    const partA = svg.slice(svg.indexOf('id="pac"'), svg.indexOf('id="pbc"'));
-    const expectA = world.dots.filter(d => (d.who === 'a' || d.who === 'both') && d.state !== 'together').map(d => d.state!).sort();
-    expect(states(partA)).toEqual(expectA);
-  });
-
-  it.each(['story', 'feed'] as const)('%s: the legend is part of the image', format => {
-    const t = texts(svgOf(format));
-    // the legend: been together, to show each other, someday ("Neither yet" is gone)
-    expect(t).toEqual(expect.arrayContaining(['BEEN TOGETHER', 'TO SHOW EACH OTHER', 'SOMEDAY']));
-    expect(t).not.toContain('NEITHER YET');
-  });
-
-  it('labels at most one place, a been-together star, clear of every marker', () => {
-    const svg = svgOf();
-    expect(count(svg, /class="place-label"/g)).toBeLessThanOrEqual(1);
+  it('labels at most one place, a been-together star, and none with place names hidden', () => {
+    expect(count(svgOf(), /class="place-label"/g)).toBeLessThanOrEqual(1);
     expect(world.featured?.state).toBe('together');
-    const label = placeLabel(world, { cy: 905, r: 350 }, 1080);
-    if (label) {
-      const [, x, y] = label.match(/x="(-?\d+)" y="(-?\d+)"/)!.map(Number);
-      const text = label.match(/>([^<]+)</)![1], w = text.length * 20 * 0.74;
-      const k = 350 / world.view.reach;
-      for (const d of world.dots) {
-        const p = world.project(d), px = 540 + (p.x - world.view.ox) * k, py = 905 + (p.y - world.view.oy) * k;
-        expect(px > x - 4 && px < x + w + 4 && py > y - 20 && py < y + 6, d.name).toBe(false);
-      }
-    }
-    expect(count(svgOf('story', false), /class="place-label"/g)).toBe(0); // hidden place names
+    expect(count(svgOf('story', false), /class="place-label"/g)).toBe(0);
   });
 
-  it('zero rings: "Every place, explored together", no next line', () => {
-    const allWent = exploreList({ ...args, went: list.map(e => e.place.id) });
+  it('zero rings: "Every place, explored together", no highlight line', () => {
     const doneStates = placeStates({ ...args, went: list.map(e => e.place.id) });
     const done = buildWorld(ravi.places, tara.places, { states: doneStates });
-    const svg = svgOf('story', true, { count: exploreCount(allWent) }, done);
+    const svg = svgOf('story', true, done, doneStates);
     expect(count(svg, /class="explore-ring/g)).toBe(0);
     expect(texts(svg)).toContain('EVERY PLACE, EXPLORED TOGETHER');
-    expect(texts(svg).join(' ')).not.toMatch(/Next:/);
   });
 
-  it('a Just met game: markers and count line up', () => {
+  it('a Just met game: markers and counts line up', () => {
     const jm = setFor(0);
     const aanya = person('Aanya', 0, 0, [jaipur, mumbai, undefined, undefined, undefined, undefined, undefined, undefined, kyoto]);
     const kabir = person('Kabir', 1, 0, [mumbai, goa]);
     const a: StateArgs = { tier: 0, questions: jm, a: aanya, b: kabir, been: {}, went: [] };
-    const w = buildWorld(aanya.places, kabir.places, { states: placeStates(a) });
+    const st = placeStates(a), w = buildWorld(aanya.places, kabir.places, { states: st });
     const l = exploreList(a);
-    const svg = svgOf('story', true, { count: exploreCount(l), next: { name: l[0].place.name, origin: l[0].posterOrigin } }, w);
-    expect(count(largeGlobe(svg), /class="explore-ring[^"]*"/g)).toBe(exploreCount(l));
+    const svg = svgOf('story', true, w, st);
+    expect(count(globeOf(svg), /class="explore-ring[^"]*"/g)).toBe(exploreCount(l));
     expect(l.map(e => e.place.name)).toEqual(['Jaipur', 'Goa', 'Kyoto']);
   });
 });

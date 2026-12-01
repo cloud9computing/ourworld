@@ -34,6 +34,10 @@ export type ChartOptions = {
   pulse?: number;
   /** Unique prefix for ids inside the SVG. */
   id: string;
+  /** false: markers only, no shape (v13: the shared image's globe, like the in-app globe). */
+  outline?: boolean;
+  /** A place id whose marker is drawn larger and glowing (v13: the next stop). */
+  focus?: number;
 };
 
 /** Above this many places to explore, rings get thinner lines and a fainter pulse so the chart stays readable (v4 2.4). */
@@ -54,7 +58,7 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
   const dots = mode === 'ours' ? m.dots : m.dots.filter(d => d.who === mode || d.who === 'both');
   const id = o.id;
 
-  const d = pathD(shape, px, o.progress ?? 1);
+  const d = o.outline === false ? '' : pathD(shape, px, o.progress ?? 1);
   let s = `<defs><clipPath id="${id}c"><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}"/></clipPath>`;
   if (together) s += `<filter id="${id}g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${f1(w * 3.5)}"/></filter>`;
   if (d && shape.kind === 'loop') s += `<clipPath id="${id}p"><path d="${d}"/></clipPath>`;
@@ -122,7 +126,10 @@ export function chartSvg(m: WorldModel, o: ChartOptions): string {
       // a place beyond the frame (far south) sits on the frame edge, in its direction
       const dx = q.x - cx, dy = q.y - cy, dist = Math.hypot(dx, dy), max = r - u * 5;
       if (dist > max) q = { x: cx + (dx / dist) * max, y: cy + (dy / dist) * max };
-      const mk = markerSvg(dot.state, q, u, { pulse: together, many, glowFilter: together ? `${id}g` : undefined });
+      const focused = o.focus !== undefined && dot.members.some(mm => mm.id === o.focus);
+      // the next stop: a larger marker in a soft pink glow
+      if (focused) s += `<circle class="focus-glow" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(u * 11)}" fill="${LOOK.pink}" fill-opacity=".45" filter="url(#${id}g)"/>`;
+      const mk = markerSvg(dot.state, q, focused ? u * 1.7 : u, { pulse: together, many, glowFilter: together ? `${id}g` : undefined });
       // v9 build: each marker appears as the outline drawing past it reaches it (--d: 0..1 along the line)
       s += o.drawIn && together ? `<g class="mk-in" style="--d:${alongOutline(shape, dot.at ?? m.project(dot)).toFixed(2)}">${mk}</g>` : mk;
     } else if (together && dot.who === 'both') {
