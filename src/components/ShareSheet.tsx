@@ -25,6 +25,11 @@ export function ShareSheet({ names, explore, markers, counts, decision, land, is
   const [showPlace, setShowPlace] = useState(true);
   const [busy, setBusy] = useState<number | false>(false);
   const [error, setError] = useState('');
+  // the file made for these choices: sharing needs a fresh tap, and making a video takes longer than a tap lasts,
+  // so once it's made the button offers to share it, and that second tap shares straight away
+  const [ready, setReady] = useState<{ key: string; file: File; waiting: boolean } | null>(null);
+  const choice = JSON.stringify([kind, format, showNames, showPlace, decision?.place.id, decision?.how]);
+  const file = ready?.key === choice ? ready.file : null;
   // Video is the default where the phone can make it; otherwise only Image, with no message
   useEffect(() => { canMakeVideo().then(ok => { setVideo(ok); if (ok) setKind('video'); }); }, []);
 
@@ -43,15 +48,28 @@ export function ShareSheet({ names, explore, markers, counts, decision, land, is
     setBusy(0);
     return new File([await postImage(options(format))], `${base}.png`, { type: 'image/png' });
   };
+  const shareFile = async (f: File) => {
+    if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: copy.brand });
+    else download(f);
+    setReady(r => (r ? { ...r, waiting: false } : r));
+    onShared?.();
+  };
   const run = async (share: boolean) => {
     setError('');
     try {
-      const file = await make();
-      if (share && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: copy.brand });
-      else download(file);
-      onShared?.();
+      // already made for these choices: this tap shares (or saves) it at once
+      if (file) { if (share) await shareFile(file); else { download(file); onShared?.(); } return; }
+      const made = await make();
+      setReady({ key: choice, file: made, waiting: share });
+      if (!share) { download(made); onShared?.(); return; }
+      // still inside the tap (a quick image): share now; otherwise the button now offers "Share", for a fresh tap
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      await shareFile(made);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message || 'Something went wrong making the post.');
+      const name = (e as Error).name;
+      // the tap ran out while the file was being made: it's ready, and the button now shares it
+      if (name === 'NotAllowedError') return;
+      if (name !== 'AbortError') setError((e as Error).message || 'Something went wrong making the post.');
     } finally { setBusy(false); }
   };
 
@@ -80,7 +98,7 @@ export function ShareSheet({ names, explore, markers, counts, decision, land, is
         <label className="check"><input type="checkbox" checked={showPlace} onChange={e => setShowPlace(e.target.checked)} /> Show place names</label>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={busy !== false} onClick={() => run(true)}>
-          {busy !== false ? (kind === 'video' ? `${copy.makingVideo} ${Math.round(busy * 100)}%` : 'Making it…') : copy.shareNow}
+          {busy !== false ? (kind === 'video' ? `${copy.makingVideo} ${Math.round(busy * 100)}%` : 'Making it…') : file && ready?.waiting ? copy.readyToShare(kind) : copy.shareNow}
         </button>
         <button className="secondary" disabled={busy !== false} onClick={() => run(false)}>{copy.save}</button>
       </section>

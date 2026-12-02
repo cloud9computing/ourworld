@@ -18,8 +18,17 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
   page.on('dialog', d => d.accept());
+  if (process.env.DEBUG) page.on('console', m => console.log('page:', m.text()));
   // NOVIDEO=1: a phone that can't make video (no encoder): the sheet should offer only Image, with no error
   if (process.env.NOVIDEO) await page.addInitScript(() => { delete window.VideoEncoder; });
+  // SHARE=1: a share sheet that, like a phone's, only opens straight after a tap (the "user gesture" rule)
+  if (process.env.SHARE) await page.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async data => {
+      if (!navigator.userActivation.isActive) throw new DOMException('Must be handling a user gesture to perform a share request.', 'NotAllowedError');
+      window.__shared = [...(window.__shared || []), data.files[0].name];
+    };
+  });
 
   await page.goto(`${BASE}/#single`);
   await page.getByText('Single player:').waitFor();
@@ -107,6 +116,24 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
       if (await page.getByRole('radio', { name: 'Video' }).count()) throw new Error('no encoder: Video should not be offered');
       if (await page.locator('.sheet .error').count()) throw new Error('no encoder: no error message');
       console.log('no encoder: only Image, no error');
+    }
+    if (process.env.SHARE) {
+      // Video: making it outlasts the tap, so the button then offers to share it, and the next tap shares
+      await page.getByRole('button', { name: 'Share now' }).click();
+      // either the tap was still fresh when the video was ready (shared straight away), or the button offers to share it
+      await page.waitForFunction(() => (window.__shared || []).length === 1 || [...document.querySelectorAll('.sheet button')].some(b => b.textContent === 'Our video is ready · Share'), null, { timeout: 120000 });
+      if (await page.locator('.sheet .error').count()) throw new Error(await page.locator('.sheet .error').textContent());
+      if (!(await page.evaluate(() => (window.__shared || []).length))) {
+        await page.getByRole('button', { name: 'Our video is ready · Share' }).click();
+        console.log('video: made, then shared on the next tap');
+      } else console.log('video: shared on the first tap');
+      await page.waitForFunction(() => (window.__shared || []).length === 1);
+      if (await page.getByRole('button', { name: 'Our video is ready · Share' }).count()) throw new Error('after sharing, the button should read "Share now" again');
+      // Image: quick enough to share on the first tap
+      await page.getByRole('radio', { name: 'Image' }).click();
+      await page.getByRole('button', { name: 'Share now' }).click();
+      await page.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 10000 });
+      console.log('image shared on the first tap:', await page.evaluate(() => window.__shared));
     }
     // v14: save the still image (quick), and check it was made
     if (await page.getByRole('radio', { name: 'Image' }).count()) await page.getByRole('radio', { name: 'Image' }).click();

@@ -146,6 +146,7 @@ export const copy = {
   image: 'Image',
   save: 'Save',
   makingVideo: 'Making the video…',
+  readyToShare: (kind: 'video' | 'image') => `Our ${kind} is ready · Share`,
   decidedSame: 'We both picked it. Without a word.',
   decidedChosen: 'We chose it together.',
   decidedGlobe: 'The globe decided.',
