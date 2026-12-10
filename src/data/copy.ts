@@ -175,6 +175,10 @@ export const copy = {
   shareOurStory: 'Share our story',
   spinning: 'Spinning…',
   shareAll: 'Share all',
+  /** Share all with a video and pictures: two taps, the video first (apps like WhatsApp turn down the mix). */
+  shareVideoFirst: 'Share all · video first',
+  shareCardsNext: (n: number) => `Now share the ${n === 1 ? 'card' : `${n} cards`}`,
+  videoShared: 'Video shared. The cards go next.',
   storyWorld: 'Our world',
   storyMatch: 'A match',
   storyDiscovery: 'A discovery',

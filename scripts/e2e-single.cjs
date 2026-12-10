@@ -26,6 +26,9 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     navigator.canShare = () => true;
     navigator.share = async data => {
       if (!navigator.userActivation.isActive) throw new DOMException('Must be handling a user gesture to perform a share request.', 'NotAllowedError');
+      // like WhatsApp on Android: a video and pictures in one share is turned down
+      const kinds = new Set(data.files.map(f => f.type.split('/')[0]));
+      if (kinds.size > 1) throw new Error('Can’t share empty message');
       window.__shared = [...(window.__shared || []), data.files.map(f => f.name).join('+')];
     };
   });
@@ -137,9 +140,18 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     if (process.env.SHARE) {
       await page.getByRole('button', { name: /^Share all/ }).waitFor();
       await page.waitForFunction(() => !document.querySelector('.sheet .primary').disabled, null, { timeout: 20000 });
+      const label = await page.locator('.sheet .primary').textContent();
       await page.locator('.sheet .primary').click();
       await page.waitForFunction(() => (window.__shared || []).length === 1, null, { timeout: 5000 });
-      console.log('shared all on the first tap:', await page.evaluate(() => window.__shared));
+      if (await page.locator('.sheet .error').count()) throw new Error(await page.locator('.sheet .error').textContent());
+      const first = await page.evaluate(() => window.__shared[0]);
+      if (/\.mp4/.test(first)) {
+        // the video went on its own; the pictures follow on the next tap
+        if (/\.png/.test(first)) throw new Error(`video and pictures shared together: ${first}`);
+        await page.getByRole('button', { name: /^Now share the / }).click();
+        await page.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 5000 });
+      }
+      console.log(`share all ("${label}"):`, await page.evaluate(() => window.__shared));
     }
     const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.pack-card[data-kind="next"] .pack-actions button', { hasText: 'Save' }).click()]);
     console.log('next stop saved:', dl.suggestedFilename());
