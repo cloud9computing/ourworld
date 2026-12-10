@@ -131,60 +131,53 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     await page.locator('.three-card').nth(1).click();
     await page.getByText(`Next stop: ${three[1]}`).waitFor();
     if (await page.locator('.sheet.pack').count()) throw new Error('choosing from the last three opened the pack');
-    // an explicit share; and the pack has a way back to our world
-    await page.getByRole('button', { name: 'Share our story' }).click();
-    await page.locator('.sheet.pack').waitFor();
-    await page.getByRole('button', { name: '← Our world' }).click();
-    await page.locator('.sheet.pack').waitFor({ state: 'detached' });
-    console.log('story pack: ← Our world goes back');
-    await page.getByRole('button', { name: 'Share our story' }).click();
-    await page.locator('.sheet.pack').waitFor();
-    await page.locator('.pack-card[data-kind="next"] .pack-thumb img').waitFor({ timeout: 15000 });
-    await page.waitForTimeout(500);
-    const kinds = await page.locator('.pack-card').evaluateAll(els => els.map(e => `${e.dataset.kind}${e.classList.contains('on') ? '' : ' (off)'}`));
-    console.log('story pack:', kinds.join(', '));
-    if (!kinds.includes('next')) throw new Error('the next-stop card is missing after a decision');
-    const kindLabels = await page.locator('.pack-card .seg.kinds button').allTextContents();
-    console.log('video option:', kindLabels.join(' / ') || '(image only)');
-    if (process.env.NOVIDEO && kindLabels.length) throw new Error('no encoder: Video should not be offered');
-    await page.screenshot({ path: path.join(OUT, 'single-04-pack.png') });
+    // sharing is our world's video (the image until it's ready), straight from this screen: no sheet, we stay here
+    const shareBtn = page.getByRole('button', { name: 'Share our next stop' });
+    await shareBtn.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('.w-card .primary')].some(b => !b.disabled && b.textContent === 'Share our next stop'), null, { timeout: 20000 });
     if (process.env.SHARE) {
-      await page.getByRole('button', { name: /^Share all/ }).waitFor();
-      await page.waitForFunction(() => !document.querySelector('.sheet .primary').disabled, null, { timeout: 20000 });
-      const label = await page.locator('.sheet .primary').textContent();
-      await page.locator('.sheet .primary').click();
+      await shareBtn.click();
       await page.waitForFunction(() => (window.__shared || []).length === 1, null, { timeout: 5000 });
-      if (await page.locator('.sheet .error').count()) throw new Error(await page.locator('.sheet .error').textContent());
-      const first = await page.evaluate(() => window.__shared[0]);
-      if (/\.mp4/.test(first)) {
-        // the video went on its own; the pictures follow on the next tap
-        if (/\.png/.test(first)) throw new Error(`video and pictures shared together: ${first}`);
-        await page.getByRole('button', { name: /^Now share the / }).click();
-        await page.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 5000 });
-      }
-      console.log(`share all ("${label}"):`, await page.evaluate(() => window.__shared));
+      console.log('shared from our world:', await page.evaluate(() => window.__shared));
+    } else {
+      const [dl] = await Promise.all([page.waitForEvent('download'), shareBtn.click()]);
+      console.log('shared from our world (saved, no share here):', dl.suggestedFilename());
     }
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.pack-card[data-kind="next"] .pack-actions button', { hasText: 'Save' }).click()]);
-    console.log('next stop saved:', dl.suggestedFilename());
-    await dl.saveAs(path.join(OUT, 'single-story-next.png'));
-    for (const kind of ['match', 'mirror']) {
-      // a card with nothing to show is left out of the pack (no mirror question for "Just met")
-      if (!(await page.locator(`.pack-card[data-kind="${kind}"]`).count())) { console.log(`no ${kind} card: left out`); continue; }
-      const [d2] = await Promise.all([page.waitForEvent('download'), page.locator(`.pack-card[data-kind="${kind}"] .pack-actions button`, { hasText: 'Save' }).click()]);
-      await d2.saveAs(path.join(OUT, `single-story-${kind}.png`));
+    await page.getByText('Shared.').waitFor();
+    if (await page.locator('.sheet-backdrop').count()) throw new Error('sharing should not open a sheet');
+    if (await page.locator('.w-next').count() !== 1) throw new Error('we should still be on "This is our world"');
+    if (!process.env.NOVIDEO) {
+      // once the video is ready, the share is the video
+      await page.waitForFunction(() => { const j = window.__videoJobs; return j && [...j.done.keys()].length > 0 && !Object.keys(j.jobs).length; }, null, { timeout: 180000 });
     }
-    if (!process.env.NOVIDEO && process.env.VIDEO) {
-      // the video becomes ready while we look: the option switches to Video, without sharing by itself
-      const before = await page.evaluate(() => (window.__shared || []).length);
-      await page.getByRole('radio', { name: 'Video', exact: true }).waitFor({ timeout: 180000 });
-      if (await page.evaluate(() => (window.__shared || []).length) !== before) throw new Error('the video shared by itself');
-      console.log('video ready in the pack:', await page.getByRole('radio', { name: 'Video', exact: true }).getAttribute('aria-checked'));
-    }
-    await page.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
-    console.log('after the decision:', (await page.locator('.w-card').textContent()).replace(/\s+/g, ' '));
-    await page.screenshot({ path: path.join(OUT, 'single-05-decided.png') });
+    await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });
 
-    // the secret picks still work from here
+    // Share more: the pictures (a match, the next stop), previewed; nothing personal
+    await page.getByRole('button', { name: 'Share more' }).click();
+    await page.locator('.more-sheet').waitFor();
+    await page.locator('.more-card[data-kind="next"] img').waitFor({ timeout: 15000 });
+    const kinds = await page.locator('.more-card').evaluateAll(els => els.map(e => e.dataset.kind));
+    console.log('share more:', kinds.join(', '));
+    if (!kinds.includes('next') || kinds.some(k => !['match', 'next'].includes(k))) throw new Error(`share more cards: ${kinds}`);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, 'single-05-share-more.png') });
+    // the way back to our world
+    await page.getByRole('button', { name: '← Our world' }).click();
+    await page.locator('.more-sheet').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Share more' }).click();
+    await page.locator('.more-card[data-kind="next"] img').waitFor({ timeout: 15000 });
+    const [d2] = await Promise.all([page.waitForEvent('download'), page.locator('.more-sheet .secondary').click()]);
+    await d2.saveAs(path.join(OUT, 'single-story-next.png'));
+    const shareMore = page.locator('.more-sheet .primary');
+    console.log('share more button:', await shareMore.textContent());
+    if (process.env.SHARE) {
+      await shareMore.click();
+      await page.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 5000 });
+      console.log('shared more:', await page.evaluate(() => window.__shared[1]));
+      await page.locator('.more-sheet').waitFor({ state: 'detached' });
+    } else await page.getByRole('button', { name: '← Our world' }).click();
+
+    // the secret picks still work from here; sharing from the result goes back to our world
     await page.getByRole('button', { name: 'Pick in secret' }).click();
     await page.getByText('Sam’s pick is locked').waitFor();
     await page.getByRole('button', { name: 'I’m Ravi, my turn' }).click();
@@ -193,11 +186,13 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     await page.getByRole('button', { name: 'Show our picks' }).click();
     await page.locator('.hero-line, .reveal-q').first().waitFor();
     if (await page.getByText('Two good ideas').count()) await page.getByRole('button', { name: 'Go with this one' }).first().click();
-    await page.getByRole('button', { name: 'Share our story' }).click();
-    await page.locator('.sheet.pack .pack-card[data-kind="next"]').waitFor();
-    console.log('secret pick, story pack:', (await page.locator('.pack-card[data-kind="next"] .pack-sub').textContent()));
-    await page.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
+    const resultShare = page.getByRole('button', { name: 'Share our next stop' });
+    await resultShare.waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('button.primary')].some(b => !b.disabled && b.textContent === 'Share our next stop'), null, { timeout: 20000 });
+    if (process.env.SHARE) await resultShare.click();
+    else await Promise.all([page.waitForEvent('download'), resultShare.click()]);
     await page.locator('.w-next').waitFor();
+    console.log('shared from the secret picks, back on our world:', await page.locator('.w-next').textContent());
   }
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');

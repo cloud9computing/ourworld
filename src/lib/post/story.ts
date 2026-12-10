@@ -1,29 +1,26 @@
-// Speclet v15 section 7: the story pack. Up to five 1080×1920 cards, each with its own switch: our world (the v14
-// post), a match, a discovery, the happiest mirror and the next stop. Picking and laying out the cards is pure;
-// drawing them is an SVG turned into a PNG.
+// The pictures we can share beside our world's video ("Share more"): 1080×1920 cards for a match and the next
+// stop. Picking and laying out the cards is pure; drawing them is an SVG turned into a PNG.
 import { copy } from '../../data/copy';
 import { sharedText, type BankQuestion } from '../../data/bank';
 import { classify } from '../reveal/reveal';
 import { stepKey, type Step } from '../reveal/steps';
-import { beenKey } from '../explore';
-import { distanceKm } from '../shape/geo';
 import { LOOK } from '../shape/chart';
 import type { City } from '../places/index';
 import type { Person } from '../../state/people';
 import type { Decision } from '../picks';
 import { esc } from './text';
 
-export type StoryKind = 'world' | 'match' | 'discovery' | 'mirror' | 'next';
+export type StoryKind = 'match' | 'next';
 export type StoryPlace = { label: string; place: City };
-/** A card's words: what it is, the question it came from, its one or two places, and a line under them. */
+/** A card's words: what it is, the question it came from, its place, and a line under it. */
 export type StoryContent = { eyebrow: string; title: string; places: StoryPlace[]; line?: string };
-export type StoryCard = { kind: StoryKind; on: boolean; personal: boolean; key?: string; content?: StoryContent };
+export type StoryCard = { kind: StoryKind; key?: string; content: StoryContent };
 
 const isMirror = (q: BankQuestion) => !!q.about && !!q.aboutLabel;
 const isDream = (q: BankQuestion) => q.kind === 'dream' || q.kind === 'show';
 
-type Args = { steps: Step[]; a: Person; b: Person; been: Record<string, boolean>; hearts: string[]; decision?: Decision;
-  justMet?: boolean; isSmall?: (cc: string) => boolean; decidedLine?: string };
+type Args = { steps: Step[]; a: Person; b: Person; hearts: string[]; decision?: Decision;
+  isSmall?: (cc: string) => boolean; decidedLine?: string };
 
 /** The two answers a pair or guess card shows. */
 const pairOf = (s: Step, a: Person, b: Person): [City | undefined, City | undefined] =>
@@ -39,80 +36,20 @@ function matchOf(s: Step, o: Args): StoryContent | undefined {
   return { eyebrow: copy.storyMatch, title: sharedText(s.q), places: [{ label: copy.bothOfYou, place: c1 }], line };
 }
 
-/** "Where we saw each other happiest": both answers, each labelled by who it's about. */
-function mirrorOf(s: Step, o: Args): StoryContent | undefined {
-  if (s.kind !== 'pair' || !isMirror(s.q)) return undefined;
-  const ca = o.a.answers[s.q.id], cb = o.b.answers[s.q.id];
-  if (!ca || !cb) return undefined;
-  const label = s.q.aboutLabel!;
-  return { eyebrow: copy.storyMirror, title: sharedText(s.q), places: [{ label: label(o.a.name, o.b.name), place: ca }, { label: label(o.b.name, o.a.name), place: cb }] };
-}
-
-/** An Act 1 place one of us hadn't been to: "New to Ram". */
-function discoveryOf(s: Step, o: Args): StoryContent | undefined {
-  if (s.kind !== 'past') return undefined;
-  const place = s.owner.answers[s.q.id];
-  if (!place) return undefined;
-  const been = o.been[beenKey(s.q.id, s.owner.role)];
-  if (!o.justMet && been !== false) return undefined;
-  return { eyebrow: copy.storyDiscovery, title: sharedText(s.q), places: [{ label: copy.fromWorld(s.owner.name), place }], line: copy.newTo(s.other.name) };
-}
-
-/** Any card we kept with a heart, as a story card. */
-function anyCardOf(s: Step, o: Args): StoryContent | undefined {
-  const m = matchOf(s, o) ?? mirrorOf(s, o) ?? discoveryOf(s, o);
-  if (m) return { ...m, eyebrow: copy.storyDiscovery };
-  if (s.kind === 'past') {
-    const place = s.owner.answers[s.q.id];
-    return place ? { eyebrow: copy.storyDiscovery, title: sharedText(s.q), places: [{ label: copy.fromWorld(s.owner.name), place }], line: copy.alreadyShare } : undefined;
-  }
-  if (s.kind === 'pair' || s.kind === 'guess') {
-    const [c1, c2] = pairOf(s, o.a, o.b);
-    const l1 = s.kind === 'guess' ? copy.guessOf(s.guesser.name) : copy.answerOf(o.a.name);
-    const l2 = s.kind === 'guess' ? copy.answerOf(s.owner.name) : copy.answerOf(o.b.name);
-    const places = [c1 && { label: l1, place: c1 }, c2 && { label: l2, place: c2 }].filter((p): p is StoryPlace => !!p);
-    return places.length ? { eyebrow: copy.storyDiscovery, title: sharedText(s.q), places } : undefined;
-  }
-  return undefined;
-}
-
-/** How far a place is from anywhere the other partner has been: the further, the bigger the surprise. */
-function surprise(s: Step): number {
-  if (s.kind !== 'past') return 0;
-  const p = s.owner.answers[s.q.id]!;
-  const theirs = s.other.places.visited as City[];
-  return theirs.length ? Math.min(...theirs.map(q => distanceKm(p, q))) : 0;
-}
-
 /**
- * The pack, in order. A card we kept with a heart becomes the discovery; the match and the mirror are the first
- * that suit (hearted cards first, then reveal order); nothing suits: the card is left out. The discovery and the mirror are personal, so they start switched off.
- * The next stop only after a decision.
+ * The pictures to share beyond our world's video ("Share more"): a match (a card we kept with a heart first, then
+ * the first in reveal order) and, after a decision, the next stop. Nothing personal; a card with nothing to show is
+ * left out.
  */
 export function storyCards(o: Args): StoryCard[] {
-  const used = new Set<string>();
+  const cards: StoryCard[] = [];
   const hearted = o.steps.filter(s => o.hearts.includes(stepKey(s)));
-  const pick = (find: (s: Step, o: Args) => StoryContent | undefined, order: Step[]) => {
-    for (const s of order) {
-      const key = stepKey(s);
-      if (used.has(key)) continue;
-      const content = find(s, o);
-      if (content) { used.add(key); return { key, content }; }
-    }
-    return undefined;
-  };
-  // the discovery: a card we kept with a heart (the first one), or else the most surprising "New to …"
-  const kept = pick(anyCardOf, hearted);
-  const match = pick(matchOf, [...hearted, ...o.steps]);
-  const mirror = pick(mirrorOf, [...hearted, ...o.steps]);
-  const surprising = o.steps.filter(s => discoveryOf(s, o)).sort((x, y) => surprise(y) - surprise(x));
-  const discovery = kept ?? pick(discoveryOf, surprising);
-  const cards: StoryCard[] = [{ kind: 'world', on: true, personal: false }];
-  if (match) cards.push({ kind: 'match', on: true, personal: false, ...match });
-  if (discovery) cards.push({ kind: 'discovery', on: false, personal: true, ...discovery });
-  if (mirror) cards.push({ kind: 'mirror', on: false, personal: true, ...mirror });
+  for (const s of [...hearted, ...o.steps]) {
+    const content = matchOf(s, o);
+    if (content) { cards.push({ kind: 'match', key: stepKey(s), content }); break; }
+  }
   if (o.decision) {
-    cards.push({ kind: 'next', on: true, personal: false, content: { eyebrow: copy.storyNext, title: copy.storyNextTitle, places: [{ label: copy.weSaidHellYes, place: o.decision.place }], line: o.decidedLine } });
+    cards.push({ kind: 'next', content: { eyebrow: copy.storyNext, title: copy.storyNextTitle, places: [{ label: copy.weSaidHellYes, place: o.decision.place }], line: o.decidedLine } });
   }
   return cards;
 }

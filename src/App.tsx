@@ -30,13 +30,13 @@ import { revealSteps } from './lib/reveal/steps';
 import { storyCards } from './lib/post/story';
 import { dropVideo, videoKey, wantVideo } from './lib/post/jobs';
 import type { PostOptions } from './lib/post/render';
-import { JUST_MET, type BankQuestion } from './data/bank';
+import { type BankQuestion } from './data/bank';
 
 type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
   | { kind: 'q'; i: number } | { kind: 'chapter'; act: Act; i: number } | { kind: 'list'; which: 'together' | 'lived' }
   | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' }
-  | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'world'; opening?: boolean; pack?: boolean } | { kind: 'picks'; only?: City };
+  | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'world'; opening?: boolean } | { kind: 'picks'; only?: City };
 
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
 function resume(g: Game): View {
@@ -274,8 +274,8 @@ export function App() {
       const onShared = () => setMine({ sharedAt: Date.now() });
       // the shared image's globe turns to the next stop once there's a decision
       const steps = () => revealSteps(g.questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q), people[0], people[1]);
-      const pack = (d?: Decision) => storyCards({ steps: steps(), a: people[0], b: people[1], been: g.been ?? {}, hearts: g.hearts ?? [], decision: d,
-        justMet: g.tier === JUST_MET, isSmall: index.isSmall, decidedLine: (d && decidedLine(d)) || undefined });
+      const more = (d?: Decision) => storyCards({ steps: steps(), a: people[0], b: people[1], hearts: g.hearts ?? [], decision: d,
+        isSmall: index.isSmall, decidedLine: (d && decidedLine(d)) || undefined });
       // a next stop: its video starts in the background straight away (Spin again stops it; Hell yes keeps it)
       const nextVideo = (d: Decision) => { const o = postOpts(d); if (o) wantVideo('stage2', o); };
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
@@ -284,10 +284,10 @@ export function App() {
         onAllColoured={() => setColouredGame(g.gameId)}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world', opening: true }); }} />;
-      else if (view.kind === 'world') page = <World key={view.pack ? 'pack' : 'world'} isAmbiguous={index.isAmbiguous} names={names} states={states} explore={explore}
+      else if (view.kind === 'world') page = <World names={names} states={states} explore={explore}
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
         opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
-        pack={pack} packOpen={view.pack}
+        post={postOpts(mine.decision) ?? undefined} more={more(mine.decision)}
         onSpinAgain={() => dropVideo('stage2')} onDecide={d => { decide(d); nextVideo(d); }}
         onSecret={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
         onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}
@@ -296,7 +296,7 @@ export function App() {
         const [first, second] = pickOrder([people[0], people[1]]);
         page = <Picks entries={explore} order={[first.name, second.name]} land={land} only={view.only}
           bot={g.bot ? g.partnerName : undefined}
-          share={{ states, openPack: () => setView({ kind: 'world', pack: true }) }}
+          share={{ states, post: postOpts, onShared: () => { onShared(); setView({ kind: 'world' }); } }}
           onDecided={d => { decide(d); nextVideo(d); }} onBack={() => setView({ kind: 'world' })} onCancel={() => setView({ kind: 'world' })} />;
       }
       else page = <Explore list={explore} partner={g.partnerName}

@@ -6,7 +6,8 @@ import type { City } from '../lib/places/index';
 import type { Decision } from '../lib/picks';
 import { markerSvg } from '../lib/shape/chart';
 import { Globe, type GlobeHandle } from '../components/Globe';
-import { StoryPack } from '../components/StoryPack';
+import { ShareMore, useWorldShare } from '../components/Share';
+import type { PostOptions } from '../lib/post/render';
 import { spinOrigin, spinPick } from '../lib/spin';
 import type { StoryCard } from '../lib/post/story';
 
@@ -36,11 +37,9 @@ export const decidedLine = (d: Decision) =>
  * with counts, then what's next: the places still to explore together, Spin the globe, or pick in secret. Straight
  * after the reveal, the tray's mini globe grows into this one.
  */
-export function World({ names, states, explore, together, round, land, centre, opening, decision, update, isAmbiguous, pack, packOpen,
+export function World({ names, states, explore, together, round, land, centre, opening, decision, update, post, more,
   onOpened, onSecret, onOnlyOne, onSpinAgain, onDecide, onPickAgain, onList, onPlayAgain, onShared }: {
   names: [string, string]; states: MergedPlace[]; explore: ExploreEntry[];
-  /** Whether a place name needs its country on the shared post ("Victoria, Canada"). */
-  isAmbiguous: (c: City) => boolean;
   together: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
   /** Play the opening (only straight after the reveal). */
   opening: boolean;
@@ -48,8 +47,10 @@ export function World({ names, states, explore, together, round, land, centre, o
   decision?: Decision;
   /** Shared already this session, and the image has changed since: a pink dot on the share icon (v13 section 5). */
   update?: boolean;
-  /** The story pack's cards (v15 section 7), and whether it opens straight away (after a secret pick). */
-  pack: (d?: Decision) => StoryCard[]; packOpen?: boolean;
+  /** What our world's video shows (with the next stop once decided): the share icon and button share it at once. */
+  post?: PostOptions;
+  /** The pictures under "Share more": a match and the next stop. */
+  more: StoryCard[];
   onOpened: () => void; onSecret: () => void; onOnlyOne: (place: City) => void;
   /** Spin again (the next stop's video stops); a next stop decided (the globe landed, or one of the last three). */
   onSpinAgain: () => void; onDecide: (d: Decision) => void;
@@ -62,7 +63,9 @@ export function World({ names, states, explore, together, round, land, centre, o
   const [only, setOnly] = useState<State | undefined>();
   const [growing, setGrowing] = useState(() => opening && !reduceMotion());
   const [selected, setSelected] = useState<number | undefined>();
-  const [sheet, setSheet] = useState(!!packOpen);
+  const [sheet, setSheet] = useState(false);
+  // sharing is our world's video (the image until it's ready), straight from this screen; we stay here afterwards
+  const share = useWorldShare(post, onShared);
   const [spin, setSpin] = useState<Spin>(NO_SPIN);
   // the card shows the spin (spinning, the last three, every place turned down) rather than a place's card
   const busy = spin.spinning || spin.three || spin.none;
@@ -120,7 +123,7 @@ export function World({ names, states, explore, together, round, land, centre, o
     <main className={`screen world ${growing ? 'grow' : ''}`}>
       <header className="w-head">
         <h1 className="w-title">{copy.thisIsOurWorld}</h1>
-        <button className={`w-share ${update ? 'has-update' : ''}`} aria-label={update ? copy.shareUpdate : copy.storyPack} onClick={() => setSheet(true)}>
+        <button className={`w-share ${update ? 'has-update' : ''}`} aria-label={update ? copy.shareUpdate : copy.shareOurWorld} disabled={!share.file} onClick={() => void share.share()}>
           {shareIcon}{update && <span className="dot" aria-hidden />}
         </button>
       </header>
@@ -168,7 +171,7 @@ export function World({ names, states, explore, together, round, land, centre, o
         <section className="w-card decided" aria-live="polite">
           <p className="w-next">{copy.nextStopLine(decision.place.name)}</p>
           {decidedLine(decision) && <p className="sub center">{decidedLine(decision)}</p>}
-          <button className="primary" onClick={() => setSheet(true)}>{copy.shareOurStory}</button>
+          <button className="primary" disabled={!share.file} onClick={() => void share.share()}>{share.file ? copy.shareNextStop : copy.gettingReady}</button>
           <div className="w-more">
             <button className="link small" onClick={spinAgain}><span aria-hidden>↻ </span>{copy.spinAgain}</button>
             <button className="link small dim" onClick={onPickAgain}>{copy.pickInSecretShort}</button>
@@ -188,7 +191,11 @@ export function World({ names, states, explore, together, round, land, centre, o
           <button className="primary" onClick={onPlayAgain}>{copy.playAgain}</button>
         </section>
       )}
+      {(share.error || share.shared || (share.videoComing && decision)) && (
+        <p className={`w-toast ${share.error ? 'error' : ''}`} role="status">{share.error || (share.shared ? copy.sharedNote : copy.videoComing)}</p>
+      )}
       <div className="row foot-links">
+        {more.length > 0 && <button className="link" onClick={() => setSheet(true)}>{copy.shareMore}</button>}
         <button className="link" onClick={onList}>{copy.ourList}</button>
         <button className="link" onClick={onPlayAgain}>{copy.playAgain}</button>
       </div>
@@ -209,8 +216,7 @@ export function World({ names, states, explore, together, round, land, centre, o
           </div>
         </section>
       )}
-      {sheet && <StoryPack names={names} explore={explore} markers={postMarkers(states)} counts={counts} decision={decision} land={land}
-        isAmbiguous={isAmbiguous} cards={pack(decision)} update={update} onClose={() => setSheet(false)} onShared={onShared} />}
+      {sheet && <ShareMore cards={more} names={names} onClose={() => setSheet(false)} onShared={onShared} />}
     </main>
   );
 }

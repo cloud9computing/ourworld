@@ -6,6 +6,8 @@ import { comparePicks, decideBetween, globeChoice, type Decision, type Pick } fr
 import { Globe, type GlobeHandle } from '../components/Globe';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
 import type { MergedPlace } from '../lib/explore';
+import type { PostOptions } from '../lib/post/render';
+import { ShareButton, useWorldShare } from '../components/Share';
 
 type Stage =
   | { kind: 'pick'; turn: 0 | 1 }
@@ -24,8 +26,9 @@ type Stage =
 /** What the result screens need to share the next stop, and the globe behind their card (v13). */
 export type ShareKit = {
   states: MergedPlace[];
-  /** Open our story pack (v15 section 7), with this decision's next-stop card. */
-  openPack: () => void;
+  /** What our world's video shows with this next stop, and what happens once it's shared (back to our world). */
+  post: (d: Decision) => PostOptions | null;
+  onShared: () => void;
 };
 
 export function Picks({ entries, order, land, bot, only, share, onDecided, onBack, onCancel }: {
@@ -41,9 +44,10 @@ export function Picks({ entries, order, land, bot, only, share, onDecided, onBac
   /** "Back to our world" from a result screen. */
   onBack: () => void; onCancel: () => void;
 }) {
-  // every result screen: our story pack (with the next stop), or go back to our world
-  const finish = (_d: Decision) => (<>
-    <button className="primary push" onClick={share.openPack}>{copy.shareOurStory}</button>
+  // every result screen: share our next stop (the video, or the image until it's ready), or go back to our world
+  const finish = (d: Decision) => (<>
+    <div className="push" />
+    <ResultShare options={share.post(d) ?? undefined} onShared={share.onShared} />
     <button className="link center" onClick={onBack}>{copy.backToWorld}</button>
   </>);
   const open = useMemo(() => entries.filter(e => !e.went), [entries]);
@@ -245,4 +249,10 @@ function ResultStage({ place, states, land, rings = false, children }: {
       <div className="cards one result-card">{children}</div>
     </div>
   );
+}
+
+/** Share our next stop from a result screen; once shared, back to our world. */
+function ResultShare({ options, onShared }: { options?: PostOptions; onShared: () => void }) {
+  const s = useWorldShare(options, onShared);
+  return <ShareButton s={s} label={copy.shareNextStop} />;
 }
