@@ -137,23 +137,50 @@ export async function canMakeVideo(format: PostFormat = 'story'): Promise<boolea
   } catch { return false; }
 }
 
+/** Thrown when this phone encodes too slowly at full size: the video is made at 720×1280 instead (v15 section 8). */
+export class TooSlow extends Error { name = 'TooSlow'; }
+
+export type VideoRun = {
+  /** 1 for 1080 wide, 2/3 for 720 wide: the whole frame (text included) is drawn scaled. */
+  scale?: number;
+  /** Awaited before each frame: holds the job while the phone is locked or another job goes first. */
+  gate?: () => Promise<void>;
+  /** Checked before each frame: true stops the job (it throws an AbortError). */
+  cancelled?: () => boolean;
+  /** Full-size encodes that would take longer than this (projected from the first second of video) throw TooSlow. */
+  budgetMs?: number;
+};
+
 /** The video: 8 seconds at 30 fps, one slow full turn that returns exactly to its first frame. MP4 (H.264), no sound. */
-export async function postVideo(o: PostOptions, onProgress?: (f: number) => void): Promise<Blob> {
+export async function postVideo(o: PostOptions, onProgress?: (f: number) => void, run: VideoRun = {}): Promise<Blob> {
   const A = await postAssets(o);
-  const { w, h } = POST_SIZE[o.format];
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const { w, h } = POST_SIZE[o.format], scale = run.scale ?? 1;
+  const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
   const ctx = c.getContext('2d')!;
   const { Output, Mp4OutputFormat, BufferTarget, CanvasSource } = await import('mediabunny');
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-  const source = new CanvasSource(c, { codec: 'avc', bitrate: 6_000_000, keyFrameInterval: 2 });
+  const source = new CanvasSource(c, { codec: 'avc', bitrate: scale < 1 ? 3_500_000 : 6_000_000, keyFrameInterval: 2 });
   output.addVideoTrack(source, { frameRate: FPS });
   await output.start();
   const frames = LOOP_S * FPS;
-  for (let i = 0; i < frames; i++) {
-    drawPost(ctx, A, i / FPS);
-    await source.add(i / FPS, 1 / FPS);
-    onProgress?.((i + 1) / frames);
+  // only the time spent working counts towards the budget (not time held at the gate)
+  let busy = 0;
+  try {
+    for (let i = 0; i < frames; i++) {
+      if (run.gate) await run.gate();
+      if (run.cancelled?.()) throw new DOMException('Cancelled', 'AbortError');
+      const t0 = performance.now();
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      drawPost(ctx, A, i / FPS);
+      await source.add(i / FPS, 1 / FPS);
+      busy += performance.now() - t0;
+      if (run.budgetMs && i + 1 === FPS && (busy * frames) / FPS > run.budgetMs) throw new TooSlow('Encoding is slow on this phone');
+      onProgress?.((i + 1) / frames);
+    }
+    await output.finalize();
+  } catch (e) {
+    await output.cancel().catch(() => undefined);
+    throw e;
   }
-  await output.finalize();
   return new Blob([output.target.buffer!], { type: 'video/mp4' });
 }

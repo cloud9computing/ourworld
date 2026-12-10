@@ -28,6 +28,8 @@ export type Game = {
   been?: Record<string, boolean>;
   /** Places to explore ticked off as "We went". */
   went?: number[];
+  /** Reveal cards kept with a heart for the story pack (v15 section 4), by step key. */
+  hearts?: string[];
   /** Single-player mode (#single): a bot plays the partner. */
   bot?: boolean;
   createdAt: number;

@@ -34,7 +34,8 @@ export function postHighlight(entries: ExploreEntry[], o: { decision?: Decision;
   if (o.decision) {
     const p = o.decision.place;
     const line = !o.showPlace ? copy.nextStopSomewhere
-      : o.decision.how === 'same' ? copy.postNextSame(name(p)) : o.decision.how === 'globe' ? copy.postNextGlobe(name(p)) : copy.postNextChosen(name(p));
+      : o.decision.how === 'same' ? copy.postNextSame(name(p)) : o.decision.how === 'globe' ? copy.postNextGlobe(name(p))
+        : o.decision.how === 'spin' ? copy.postNextSpin(name(p)) : copy.postNextChosen(name(p));
     return { line, place: p };
   }
   const open = entries.filter(e => !e.went);

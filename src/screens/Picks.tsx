@@ -5,8 +5,6 @@ import type { City } from '../lib/places/index';
 import { comparePicks, decideBetween, globeChoice, type Decision, type Pick } from '../lib/picks';
 import { Globe, type GlobeHandle } from '../components/Globe';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
-import { ShareSheet } from '../components/ShareSheet';
-import { postMarkers } from './World';
 import type { MergedPlace } from '../lib/explore';
 
 type Stage =
@@ -25,8 +23,9 @@ type Stage =
  */
 /** What the result screens need to share the next stop, and the globe behind their card (v13). */
 export type ShareKit = {
-  names: [string, string]; states: MergedPlace[]; counts: { together: number; one: number; neither: number };
-  isAmbiguous: (c: City) => boolean; update: boolean; onShared: () => void;
+  states: MergedPlace[];
+  /** Open our story pack (v15 section 7), with this decision's next-stop card. */
+  openPack: () => void;
 };
 
 export function Picks({ entries, order, land, bot, only, share, onDecided, onBack, onCancel }: {
@@ -42,13 +41,10 @@ export function Picks({ entries, order, land, bot, only, share, onDecided, onBac
   /** "Back to our world" from a result screen. */
   onBack: () => void; onCancel: () => void;
 }) {
-  const [sheet, setSheet] = useState<Decision | undefined>();
-  // every result screen: share our next stop (the sheet, directly), or go back to our world
-  const finish = (d: Decision) => (<>
-    <button className="primary push" onClick={() => setSheet(d)}>{copy.shareNextStop}</button>
+  // every result screen: our story pack (with the next stop), or go back to our world
+  const finish = (_d: Decision) => (<>
+    <button className="primary push" onClick={share.openPack}>{copy.shareOurStory}</button>
     <button className="link center" onClick={onBack}>{copy.backToWorld}</button>
-    {sheet && <ShareSheet names={share.names} explore={entries} markers={postMarkers(share.states)} counts={share.counts} decision={sheet}
-      land={land} isAmbiguous={share.isAmbiguous} update={share.update} onClose={() => setSheet(undefined)} onShared={share.onShared} />}
   </>);
   const open = useMemo(() => entries.filter(e => !e.went), [entries]);
   const [stage, setStage] = useState<Stage>(() => (only ? { kind: 'result', decision: { place: only, how: 'only' } } : { kind: 'pick', turn: 0 }));
@@ -165,7 +161,7 @@ function PickScreen({ who, other, entries, land, onLock, onCancel }: {
     </div>
     <div className="pick-globe">
       <Globe ref={globe} land={land} pins={pins} selected={chosen} intro="still" onPick={choose} onTapEmpty={() => { /* keep the choice */ }}
-        label={`A globe with the ${entries.length} places still waiting for us`} />
+        label={`A globe with the ${entries.length} places still to explore together`} />
     </div>
     <h2 className="reveal-q">{copy.pickQuestion}</h2>
     <ul className="pick-list" role="radiogroup" aria-label={copy.pickQuestion}>
