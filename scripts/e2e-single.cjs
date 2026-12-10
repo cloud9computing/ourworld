@@ -114,10 +114,13 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     await page.getByRole('button', { name: 'Spin the globe' }).click();
     const landed = [];
     for (let i = 0; i < 3; i++) {
-      await page.getByRole('button', { name: 'Hell yes' }).waitFor({ timeout: 6000 });
-      landed.push(await page.locator('.spin-card .eg-name').textContent());
-      console.log(`spin ${i + 1}:`, (await page.locator('.spin-card').textContent()).replace(/\s+/g, ' '));
-      if (i === 0) await page.screenshot({ path: path.join(OUT, 'single-03b-spin.png') });
+      // where the globe lands is our next stop: one line, Share our story, and a small Spin again; nothing opens by itself
+      await page.locator('.w-card.decided .w-next').waitFor({ timeout: 6000 });
+      landed.push((await page.locator('.w-next').textContent()).replace('Next stop: ', ''));
+      console.log(`spin ${i + 1}:`, (await page.locator('.w-card').innerText()).replace(/\n+/g, ' | '));
+      if (await page.locator('.sheet.pack').count()) throw new Error('the story pack opened by itself');
+      if (await page.getByRole('button', { name: /Hell yes|Not now/ }).count()) throw new Error('Hell yes / Not now should be gone');
+      if (i === 0) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, 'single-03b-spin.png') }); }
       if (i < 2) await page.getByRole('button', { name: 'Spin again' }).click();
     }
     if (new Set(landed).size !== landed.length) throw new Error(`a turned-down place came up again: ${landed}`);
@@ -126,7 +129,15 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     console.log('the last three:', three.join(', '));
     await page.screenshot({ path: path.join(OUT, 'single-03c-three.png') });
     await page.locator('.three-card').nth(1).click();
-    // Hell yes: the next stop, and the story pack opens
+    await page.getByText(`Next stop: ${three[1]}`).waitFor();
+    if (await page.locator('.sheet.pack').count()) throw new Error('choosing from the last three opened the pack');
+    // an explicit share; and the pack has a way back to our world
+    await page.getByRole('button', { name: 'Share our story' }).click();
+    await page.locator('.sheet.pack').waitFor();
+    await page.getByRole('button', { name: '← Our world' }).click();
+    await page.locator('.sheet.pack').waitFor({ state: 'detached' });
+    console.log('story pack: ← Our world goes back');
+    await page.getByRole('button', { name: 'Share our story' }).click();
     await page.locator('.sheet.pack').waitFor();
     await page.locator('.pack-card[data-kind="next"] .pack-thumb img').waitFor({ timeout: 15000 });
     await page.waitForTimeout(500);
@@ -173,8 +184,8 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     console.log('after the decision:', (await page.locator('.w-card').textContent()).replace(/\s+/g, ' '));
     await page.screenshot({ path: path.join(OUT, 'single-05-decided.png') });
 
-    // "Or pick in secret" still works: Pick again, then the secret picks
-    await page.getByRole('button', { name: 'Pick again' }).click();
+    // the secret picks still work from here
+    await page.getByRole('button', { name: 'Pick in secret' }).click();
     await page.getByText('Sam’s pick is locked').waitFor();
     await page.getByRole('button', { name: 'I’m Ravi, my turn' }).click();
     await page.locator('.pick-row').first().click();

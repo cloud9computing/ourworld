@@ -162,14 +162,13 @@ export const copy = {
   // v15 section 6: spin the globe
   spinGlobe: 'Spin the globe',
   pickInSecret: 'Or pick in secret',
-  hellYes: 'Hell yes',
   spinAgain: 'Spin again',
   cantDecide: 'Can’t decide? Pick from the last three.',
   allTurnedDown: 'That’s every place still to explore together. Pick from the last three?',
   lastThree: 'The last three',
   weBothDreamOfIt: 'We both dream of it',
-  postNextSpin: (place: string) => `Next stop: ${place} · the globe picked it, we said hell yes`,
-  decidedSpin: 'The globe picked it. We said hell yes.',
+  postNextSpin: (place: string) => `Next stop: ${place}`,
+  pickInSecretShort: 'Pick in secret',
   // v15 section 7: the story pack
   storyPack: 'Our story',
   shareOurStory: 'Share our story',

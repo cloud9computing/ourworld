@@ -95,6 +95,9 @@ export function StoryPack({ names, explore, markers, counts, decision, land, isA
     <div className="sheet-backdrop" onClick={onClose}>
       <section className="sheet pack" role="dialog" aria-label={copy.storyPack} onClick={e => e.stopPropagation()}>
         <div className="eg-grab" aria-hidden />
+        <div className="pack-top">
+          <button className="link back" onClick={onClose}>← {copy.ourWorldBack}</button>
+        </div>
         <h2 className="sheet-title">{update ? copy.shareUpdate : copy.storyPack}</h2>
         <ul className="pack-cards">
           {cards.map((c, i) => (

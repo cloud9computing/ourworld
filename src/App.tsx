@@ -275,7 +275,7 @@ export function App() {
       // the shared image's globe turns to the next stop once there's a decision
       const steps = () => revealSteps(g.questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q), people[0], people[1]);
       const pack = (d?: Decision) => storyCards({ steps: steps(), a: people[0], b: people[1], been: g.been ?? {}, hearts: g.hearts ?? [], decision: d,
-        justMet: g.tier === JUST_MET, isSmall: index.isSmall, decidedLine: d && decidedLine(d) });
+        justMet: g.tier === JUST_MET, isSmall: index.isSmall, decidedLine: (d && decidedLine(d)) || undefined });
       // a next stop: its video starts in the background straight away (Spin again stops it; Hell yes keeps it)
       const nextVideo = (d: Decision) => { const o = postOpts(d); if (o) wantVideo('stage2', o); };
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
@@ -288,7 +288,7 @@ export function App() {
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
         opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
         pack={pack} packOpen={view.pack}
-        onLanded={nextVideo} onSpinAgain={() => dropVideo('stage2')} onDecide={d => { decide(d); nextVideo(d); }}
+        onSpinAgain={() => dropVideo('stage2')} onDecide={d => { decide(d); nextVideo(d); }}
         onSecret={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
         onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}
         onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} onShared={onShared} />;

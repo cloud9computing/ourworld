@@ -125,13 +125,13 @@ describe('Spin the globe (v15 section 6)', () => {
   });
   it('the shared post names a spin result', () => {
     const hl = postHighlight(list, { decision: { place: kyoto, how: 'spin' }, showPlace: true, isAmbiguous: () => false });
-    expect(hl!.line).toBe('Next stop: Kyoto · the globe picked it, we said hell yes');
+    expect(hl!.line).toBe('Next stop: Kyoto');
   });
 });
 
 describe('the story pack (v15 section 7)', () => {
   const cardsFor = (hearts: string[] = [], decision?: { place: typeof kyoto; how: 'spin' }) =>
-    storyCards({ steps, a: ravi, b: tara, been, hearts, decision, decidedLine: decision ? copy.decidedSpin : undefined });
+    storyCards({ steps, a: ravi, b: tara, been, hearts, decision, decidedLine: undefined });
   it('our world, a match, a discovery and the mirror; the next stop only after a decision', () => {
     expect(cardsFor().map(c => c.kind)).toEqual(['world', 'match', 'discovery', 'mirror']);
     expect(cardsFor([], { place: kyoto, how: 'spin' }).map(c => c.kind)).toEqual(['world', 'match', 'discovery', 'mirror', 'next']);
