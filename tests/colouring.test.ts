@@ -130,21 +130,24 @@ describe('Spin the globe (v15 section 6)', () => {
 });
 
 describe('Share more: the pictures beside our world’s video', () => {
-  const cardsFor = (hearts: string[] = [], decision?: { place: typeof kyoto; how: 'spin' }) =>
-    storyCards({ steps, a: ravi, b: tara, hearts, decision });
-  it('a match, and the next stop only after a decision; nothing personal', () => {
-    expect(cardsFor().map(c => c.kind)).toEqual(['match']);
-    expect(cardsFor([], { place: kyoto, how: 'spin' }).map(c => c.kind)).toEqual(['match', 'next']);
+  const cardsFor = (hearts: string[] = []) => storyCards({ steps, a: ravi, b: tara, hearts });
+  it('a match and our happiest; no next stop (it’s on the video)', () => {
+    expect(cardsFor().map(c => c.kind)).toEqual(['match', 'mirror']);
   });
   it('the match is the first card where we both said the same place', () => {
     expect(cardsFor()[0].content.places[0].place.name).toBe('Rome');
+  });
+  it('our happiest shows both answers, each labelled by who it’s about (as on the reveal card)', () => {
+    const m = cardsFor()[1].content;
+    expect(m.title).toBe('Where we saw each other happiest');
+    expect(m.places.map(p => p.label)).toEqual(['Tara, happiest in', 'Ravi, happiest in']);
   });
   it('a match we kept with a heart comes first', () => {
     const matches = steps.filter(s => s.kind === 'pair' && ravi.answers[s.q.id] && tara.answers[s.q.id]?.id === ravi.answers[s.q.id]!.id);
     const later = matches[matches.length - 1];
     expect(cardsFor([stepKey(later)])[0].key).toBe(stepKey(later));
   });
-  it('no match: left out', () => {
+  it('nothing to show: left out', () => {
     expect(storyCards({ steps: steps.filter(s => s.kind === 'intro'), a: ravi, b: tara, hearts: [] })).toEqual([]);
   });
   it('draws each card at 1080×1920, with its words escaped', () => {

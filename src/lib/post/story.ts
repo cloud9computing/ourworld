@@ -1,5 +1,5 @@
-// The pictures we can share beside our world's video ("Share more"): 1080×1920 cards for a match and the next
-// stop. Picking and laying out the cards is pure; drawing them is an SVG turned into a PNG.
+// The pictures we can share beside our world's video ("Share more"): 1080×1920 cards for a match and our
+// happiest. Picking and laying out the cards is pure; drawing them is an SVG turned into a PNG.
 import { copy } from '../../data/copy';
 import { sharedText, type BankQuestion } from '../../data/bank';
 import { classify } from '../reveal/reveal';
@@ -7,10 +7,9 @@ import { stepKey, type Step } from '../reveal/steps';
 import { LOOK } from '../shape/chart';
 import type { City } from '../places/index';
 import type { Person } from '../../state/people';
-import type { Decision } from '../picks';
 import { esc } from './text';
 
-export type StoryKind = 'match' | 'next';
+export type StoryKind = 'match' | 'mirror';
 export type StoryPlace = { label: string; place: City };
 /** A card's words: what it is, the question it came from, its place, and a line under it. */
 export type StoryContent = { eyebrow: string; title: string; places: StoryPlace[]; line?: string };
@@ -19,8 +18,7 @@ export type StoryCard = { kind: StoryKind; key?: string; content: StoryContent }
 const isMirror = (q: BankQuestion) => !!q.about && !!q.aboutLabel;
 const isDream = (q: BankQuestion) => q.kind === 'dream' || q.kind === 'show';
 
-type Args = { steps: Step[]; a: Person; b: Person; hearts: string[]; decision?: Decision;
-  isSmall?: (cc: string) => boolean; decidedLine?: string };
+type Args = { steps: Step[]; a: Person; b: Person; hearts: string[]; isSmall?: (cc: string) => boolean };
 
 /** The two answers a pair or guess card shows. */
 const pairOf = (s: Step, a: Person, b: Person): [City | undefined, City | undefined] =>
@@ -36,20 +34,28 @@ function matchOf(s: Step, o: Args): StoryContent | undefined {
   return { eyebrow: copy.storyMatch, title: sharedText(s.q), places: [{ label: copy.bothOfYou, place: c1 }], line };
 }
 
+/** "Where we saw each other happiest": both answers, each labelled by who it's about. */
+function mirrorOf(s: Step, o: Args): StoryContent | undefined {
+  if (s.kind !== 'pair' || !isMirror(s.q)) return undefined;
+  const ca = o.a.answers[s.q.id], cb = o.b.answers[s.q.id];
+  if (!ca || !cb) return undefined;
+  const label = s.q.aboutLabel!;
+  return { eyebrow: copy.storyMirror, title: sharedText(s.q), places: [{ label: label(o.a.name, o.b.name), place: ca }, { label: label(o.b.name, o.a.name), place: cb }] };
+}
+
 /**
- * The pictures to share beyond our world's video ("Share more"): a match (a card we kept with a heart first, then
- * the first in reveal order) and, after a decision, the next stop. Nothing personal; a card with nothing to show is
- * left out.
+ * The pictures to share beyond our world's video ("Share more"): a match and our happiest (where we saw each other
+ * happiest). A card we kept with a heart comes first, then the first in reveal order; a card with nothing to show is
+ * left out. The next stop isn't here: it's on our world's video already.
  */
 export function storyCards(o: Args): StoryCard[] {
   const cards: StoryCard[] = [];
-  const hearted = o.steps.filter(s => o.hearts.includes(stepKey(s)));
-  for (const s of [...hearted, ...o.steps]) {
-    const content = matchOf(s, o);
-    if (content) { cards.push({ kind: 'match', key: stepKey(s), content }); break; }
-  }
-  if (o.decision) {
-    cards.push({ kind: 'next', content: { eyebrow: copy.storyNext, title: copy.storyNextTitle, places: [{ label: copy.weSaidHellYes, place: o.decision.place }], line: o.decidedLine } });
+  const order = [...o.steps.filter(s => o.hearts.includes(stepKey(s))), ...o.steps];
+  for (const [kind, find] of [['match', matchOf], ['mirror', mirrorOf]] as const) {
+    for (const s of order) {
+      const content = find(s, o);
+      if (content) { cards.push({ kind, key: stepKey(s), content }); break; }
+    }
   }
   return cards;
 }

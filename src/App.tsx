@@ -7,7 +7,7 @@ import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite
 import { exploreList, placeStates, stateCounts, togetherPlaces } from './lib/explore';
 import { centreOf } from './lib/shape/fit';
 
-import { World, decidedLine, postMarkers } from './screens/World';
+import { World, postMarkers } from './screens/World';
 import { Picks } from './screens/Picks';
 import { pickOrder, type Decision } from './lib/picks';
 import { Explore } from './screens/Explore';
@@ -274,8 +274,7 @@ export function App() {
       const onShared = () => setMine({ sharedAt: Date.now() });
       // the shared image's globe turns to the next stop once there's a decision
       const steps = () => revealSteps(g.questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q), people[0], people[1]);
-      const more = (d?: Decision) => storyCards({ steps: steps(), a: people[0], b: people[1], hearts: g.hearts ?? [], decision: d,
-        isSmall: index.isSmall, decidedLine: (d && decidedLine(d)) || undefined });
+      const more = storyCards({ steps: steps(), a: people[0], b: people[1], hearts: g.hearts ?? [], isSmall: index.isSmall });
       // a next stop: its video starts in the background straight away (Spin again stops it; Hell yes keeps it)
       const nextVideo = (d: Decision) => { const o = postOpts(d); if (o) wantVideo('stage2', o); };
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
@@ -287,7 +286,7 @@ export function App() {
       else if (view.kind === 'world') page = <World names={names} states={states} explore={explore}
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
         opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
-        post={postOpts(mine.decision) ?? undefined} more={more(mine.decision)}
+        post={postOpts(mine.decision) ?? undefined} more={more}
         onSpinAgain={() => dropVideo('stage2')} onDecide={d => { decide(d); nextVideo(d); }}
         onSecret={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
         onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}

@@ -307,12 +307,12 @@ async function answerAll(page, cities, shots) {
   // Share more: the pictures beside the video; before a decision, just the match
   if (await ravi.getByRole('button', { name: 'Share more' }).count()) {
     await ravi.getByRole('button', { name: 'Share more' }).click();
-    await ravi.locator('.more-sheet .more-card img').first().waitFor({ timeout: 15000 });
+    await ravi.locator('.more-sheet .more-card img').last().waitFor({ timeout: 15000 });
     const kinds = await ravi.locator('.more-card').evaluateAll(els => els.map(e => e.dataset.kind));
-    console.log('share more before a decision:', kinds.join(', '));
-    if (kinds.join() !== 'match') throw new Error(`before a decision, share more should be the match only: ${kinds}`);
+    console.log('share more:', kinds.join(', '));
+    if (kinds.join() !== 'match,mirror') throw new Error(`share more should be the match and our happiest: ${kinds}`);
     const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.locator('.more-sheet .secondary').click()]);
-    await dl.saveAs(path.join(OUT, 'story-match.png'));
+    await dl.saveAs(path.join(OUT, `share-more-${dl.suggestedFilename()}`));
     await ravi.getByRole('button', { name: '← Our world' }).click();
   }
 
@@ -396,13 +396,14 @@ async function answerAll(page, cities, shots) {
   await dlMatch.saveAs(path.join(OUT, `match-${dlMatch.suggestedFilename()}`));
   await ravi.locator('.w-share .dot').waitFor({ state: 'detached' });
   console.log('shared the update:', dlMatch.suggestedFilename(), '(dot gone)');
-  // Share more after a decision: the match and the next stop
+  // Share more after a decision: still the match and our happiest (the next stop is on the video)
   await ravi.getByRole('button', { name: 'Share more' }).click();
-  await ravi.locator('.more-card[data-kind="next"] img').waitFor({ timeout: 15000 });
+  await ravi.locator('.more-card img').last().waitFor({ timeout: 15000 });
+  if (await ravi.locator('.more-card[data-kind="next"]').count()) throw new Error('the next stop should not be in Share more');
   await ravi.waitForTimeout(400);
   await shot(ravi, '13c-share-more.png');
   const [dlNext] = await Promise.all([ravi.waitForEvent('download'), ravi.locator('.more-sheet .secondary').click()]);
-  await dlNext.saveAs(path.join(OUT, 'story-next.png'));
+  await dlNext.saveAs(path.join(OUT, 'share-more-after.png'));
   await ravi.getByRole('button', { name: '← Our world' }).click();
   if (await ravi.getByText('Make our poster').count()) throw new Error('"Make our poster" is still on screen');
 

@@ -152,27 +152,28 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     }
     await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });
 
-    // Share more: the pictures (a match, the next stop), previewed; nothing personal
+    // Share more: the pictures (a match, our happiest), previewed; the next stop is on the video already
     await page.getByRole('button', { name: 'Share more' }).click();
     await page.locator('.more-sheet').waitFor();
-    await page.locator('.more-card[data-kind="next"] img').waitFor({ timeout: 15000 });
+    await page.locator('.more-card img').last().waitFor({ timeout: 15000 });
     const kinds = await page.locator('.more-card').evaluateAll(els => els.map(e => e.dataset.kind));
     console.log('share more:', kinds.join(', '));
-    if (!kinds.includes('next') || kinds.some(k => !['match', 'next'].includes(k))) throw new Error(`share more cards: ${kinds}`);
+    if (kinds.includes('next') || kinds.some(k => !['match', 'mirror'].includes(k))) throw new Error(`share more cards: ${kinds}`);
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, 'single-05-share-more.png') });
     // the way back to our world
     await page.getByRole('button', { name: '← Our world' }).click();
     await page.locator('.more-sheet').waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Share more' }).click();
-    await page.locator('.more-card[data-kind="next"] img').waitFor({ timeout: 15000 });
+    await page.locator('.more-card img').last().waitFor({ timeout: 15000 });
     const [d2] = await Promise.all([page.waitForEvent('download'), page.locator('.more-sheet .secondary').click()]);
-    await d2.saveAs(path.join(OUT, 'single-story-next.png'));
+    await d2.saveAs(path.join(OUT, 'single-share-more.png'));
     const shareMore = page.locator('.more-sheet .primary');
     console.log('share more button:', await shareMore.textContent());
     if (process.env.SHARE) {
       await shareMore.click();
       await page.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 5000 });
+      if (/next/.test(await page.evaluate(() => window.__shared[1]))) throw new Error('the next stop should not be in Share more');
       console.log('shared more:', await page.evaluate(() => window.__shared[1]));
       await page.locator('.more-sheet').waitFor({ state: 'detached' });
     } else await page.getByRole('button', { name: '← Our world' }).click();

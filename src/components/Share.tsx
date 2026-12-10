@@ -57,7 +57,7 @@ export function ShareButton({ s, label }: { s: ReturnType<typeof useWorldShare>;
   </>);
 }
 
-/** "Share more": the pictures beside our world's video (a match, the next stop), previewed, shared together. */
+/** "Share more": the pictures beside our world's video (a match, our happiest), previewed, shared together. */
 export function ShareMore({ cards, names, onClose, onShared }: {
   cards: StoryCard[]; names: [string, string]; onClose: () => void; onShared?: () => void;
 }) {
@@ -94,7 +94,7 @@ export function ShareMore({ cards, names, onClose, onShared }: {
               <span className="more-thumb">{made[c.kind] ? <img src={made[c.kind].url} alt={c.content.title} /> : <span className="pack-wait" />}</span>
               <span className="more-label">
                 <input type="checkbox" checked={!!on[c.kind]} onChange={e => setOn(o => ({ ...o, [c.kind]: e.target.checked }))} />
-                {c.kind === 'match' ? copy.storyMatch : copy.storyNext}
+                {c.kind === 'match' ? copy.storyMatch : copy.storyMirror}
               </span>
               <span className="pack-sub">{c.content.places.map(p => p.place.name).join(' · ')}</span>
             </label>

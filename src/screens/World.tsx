@@ -49,7 +49,7 @@ export function World({ names, states, explore, together, round, land, centre, o
   update?: boolean;
   /** What our world's video shows (with the next stop once decided): the share icon and button share it at once. */
   post?: PostOptions;
-  /** The pictures under "Share more": a match and the next stop. */
+  /** The pictures under "Share more": a match and our happiest. */
   more: StoryCard[];
   onOpened: () => void; onSecret: () => void; onOnlyOne: (place: City) => void;
   /** Spin again (the next stop's video stops); a next stop decided (the globe landed, or one of the last three). */
