@@ -389,7 +389,7 @@ async function answerAll(page, cities, shots) {
   console.log('card after deciding:', (await ravi.locator('.w-card').innerText()).replace(/\n+/g, ' | '));
   if (await ravi.locator('.w-share .dot').count()) throw new Error('the update was shared already: no dot');
   await shot(ravi, '13b-world-decided.png');
-  await ravi.getByRole('button', { name: 'Pick again' }).click();
+  await ravi.getByRole('button', { name: 'Pick in secret' }).click();
   const again1 = await pickPlaces(0, 'Tara', 'Ravi');
   await ravi.getByRole('button', { name: 'I’m Ravi, my turn' }).click();
   await pickPlaces(0, 'Ravi', 'Tara');

@@ -486,3 +486,11 @@ button.outline:active { border-color: var(--pink); }
 @media (prefers-reduced-motion: reduce) {
   .world.grow .w-globe, .world.grow :is(.w-head, .w-legend, .w-card, .foot-links), .heart.on svg, .chip-tally { animation: none; }
 }
+
+/* the next stop: one line, an explicit share, and small ways to try again */
+.w-card.decided .w-next { margin: 4px 0 0; }
+.w-more { display: flex; justify-content: center; gap: 22px; margin-top: 2px; }
+.link.small { font-size: 14px; padding: 6px 2px; }
+/* the story pack's way back to our world */
+.pack-top { display: flex; justify-content: flex-start; margin: -4px 0 -6px; }
+.pack-top .back { font-size: 14px; padding: 6px 0; }

@@ -65,16 +65,29 @@ export function StoryPack({ names, explore, markers, counts, decision, land, isA
   const pickedFiles = picked.map(c => fileFor(c.kind)).filter((f): f is File => !!f);
   const allReady = picked.length > 0 && pickedFiles.length === picked.length;
 
-  const share = async (fs: File[]) => {
+  const share = async (fs: File[]): Promise<boolean> => {
     setError('');
     try {
       if (navigator.canShare?.({ files: fs })) await navigator.share({ files: fs, title: copy.brand });
       else fs.forEach(download);
       onShared?.();
+      return true;
     } catch (e) {
       const name = (e as Error).name;
       if (name !== 'AbortError') setError((e as Error).message || 'Something went wrong sharing.');
+      return false;
     }
+  };
+  // Share all: apps like WhatsApp on Android turn down a video and pictures shared together ("Can't share empty
+  // message"), so the video goes first on its own, and the pictures follow on the next tap (each share needs a tap)
+  const videos = pickedFiles.filter(f => f.type.startsWith('video/')), pictures = pickedFiles.filter(f => !f.type.startsWith('video/'));
+  const setKey = pickedFiles.map(f => `${f.name}:${f.size}`).join('|');
+  const [then, setThen] = useState<string | null>(null);
+  const second = then === setKey && videos.length > 0 && pictures.length > 0;
+  const shareAll = async () => {
+    if (second) { if (await share(pictures)) setThen(null); return; }
+    if (videos.length && pictures.length) { if (await share(videos)) setThen(setKey); return; }
+    await share(pickedFiles);
   };
 
   const videoLabel = video.state === 'ready' ? copy.video : copy.videoGettingReady;
@@ -82,6 +95,9 @@ export function StoryPack({ names, explore, markers, counts, decision, land, isA
     <div className="sheet-backdrop" onClick={onClose}>
       <section className="sheet pack" role="dialog" aria-label={copy.storyPack} onClick={e => e.stopPropagation()}>
         <div className="eg-grab" aria-hidden />
+        <div className="pack-top">
+          <button className="link back" onClick={onClose}>← {copy.ourWorldBack}</button>
+        </div>
         <h2 className="sheet-title">{update ? copy.shareUpdate : copy.storyPack}</h2>
         <ul className="pack-cards">
           {cards.map((c, i) => (
@@ -115,9 +131,12 @@ export function StoryPack({ names, explore, markers, counts, decision, land, isA
         </ul>
         <label className="check"><input type="checkbox" checked={showNames} onChange={e => setShowNames(e.target.checked)} /> Show our names</label>
         <label className="check"><input type="checkbox" checked={showPlace} onChange={e => setShowPlace(e.target.checked)} /> Show place names</label>
+        {second && <p className="hint center">{copy.videoShared}</p>}
         {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={!allReady} onClick={() => void share(pickedFiles)}>
-          {allReady ? `${copy.shareAll} · ${picked.length}` : picked.length ? 'Getting them ready…' : copy.shareAll}
+        <button className="primary" disabled={!allReady} onClick={() => void shareAll()}>
+          {!allReady ? (picked.length ? 'Getting them ready…' : copy.shareAll)
+            : second ? copy.shareCardsNext(pictures.length)
+              : videos.length && pictures.length ? copy.shareVideoFirst : `${copy.shareAll} · ${picked.length}`}
         </button>
       </section>
     </div>
