@@ -145,6 +145,8 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     console.log('next stop saved:', dl.suggestedFilename());
     await dl.saveAs(path.join(OUT, 'single-story-next.png'));
     for (const kind of ['match', 'mirror']) {
+      // a card with nothing to show is left out of the pack (no mirror question for "Just met")
+      if (!(await page.locator(`.pack-card[data-kind="${kind}"]`).count())) { console.log(`no ${kind} card: left out`); continue; }
       const [d2] = await Promise.all([page.waitForEvent('download'), page.locator(`.pack-card[data-kind="${kind}"] .pack-actions button`, { hasText: 'Save' }).click()]);
       await d2.saveAs(path.join(OUT, `single-story-${kind}.png`));
     }
