@@ -19,7 +19,7 @@ export function Explore({ list, partner, shareLink, onWent, onScan, onBack }: {
     <main className="screen explore">
       <div className="topbar"><button className="link" onClick={onBack}>← Back</button><span className="eyebrow pink">{copy.yourPlacesToExplore}</span></div>
       <p className="more-count center">{count}</p>
-      <p className="meta center">{count ? copy.toExplore : copy.exploredAll}</p>
+      <p className="meta center">{count ? copy.toExploreCount(count) : copy.exploredAllList}</p>
       <ul className="explore-list">
         {list.map(e => (
           <li key={e.place.id} className={e.went ? 'went' : ''}>

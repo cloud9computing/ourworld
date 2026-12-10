@@ -5,22 +5,17 @@ import { classify, compareLists } from '../lib/reveal/reveal';
 import { connectingFact } from '../lib/reveal/facts';
 import { alreadyShared, beenKey, exploreCount, exploreList, stateLookup } from '../lib/explore';
 import type { City, CityIndex } from '../lib/places/index';
-import { buildWorld } from '../lib/shape/world';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
-import { Chart } from '../components/Chart';
 import type { Person } from '../state/people';
 
-type Step =
-  | { kind: 'intro' }
-  | { kind: 'past'; q: BankQuestion; owner: Person; other: Person }
-  | { kind: 'pair'; q: BankQuestion }
-  | { kind: 'guess'; q: BankQuestion; guesser: Person; owner: Person }
-  | { kind: 'lists' }
-  | { kind: 'more' };
+import { revealSteps, stepKey, type Step } from '../lib/reveal/steps';
+import { allPlaces, cardChange, colouredCount, lastColouringStep, paintAt } from '../lib/colouring';
+import { Tray } from '../components/Tray';
+import { Globe } from '../components/Globe';
 
-const IN_WORLD = new Set(['past', 'us', 'mine', 'show', 'backTo']);
 
-export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep }: {
+export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep,
+  hearts = [], onHeart, onAllColoured }: {
   a: Person; b: Person; tier: Tier; round: number; questions: number[]; index: CityIndex; land: ArrayLike<number>;
   /** The card to start on (after a reload), and a callback to remember each new one. */
   initialStep?: number; onStep?: (step: number) => void;
@@ -28,27 +23,14 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   /** "Been there together?" for an Act 1 place; undefined clears the answer (Back on step 2, v11). */
   onBeen: (key: string, together: boolean | undefined) => void;
   onFinal: () => void; onExit: () => void;
+  /** v15: cards kept for the story pack (by step key), and a tap on a card's heart. */
+  hearts?: string[]; onHeart?: (key: string) => void;
+  /** v15: every place has its final colour (the background video can start). */
+  onAllColoured?: () => void;
 }) {
   const justMet = tier === JUST_MET;
   const qs = useMemo(() => questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q), [questions]);
-  const steps = useMemo<Step[]>(() => {
-    const out: Step[] = [{ kind: 'intro' }];
-    for (const q of qs) {
-      const ca = a.answers[q.id], cb = b.answers[q.id];
-      if (q.kind === 'past' && !(ca && cb && classify(ca, cb) === 'same')) {
-        // Act 1: each partner's place on its own, so the other can say whether they've been there together
-        if (ca) out.push({ kind: 'past', q, owner: a, other: b });
-        if (cb) out.push({ kind: 'past', q, owner: b, other: a });
-      } else if (q.kind === 'guess' && q.guessOf) {
-        for (const [guesser, owner] of [[a, b], [b, a]] as [Person, Person][]) {
-          if (guesser.answers[q.id] || owner.answers[q.guessOf]) out.push({ kind: 'guess', q, guesser, owner });
-        }
-      } else if (ca || cb) out.push({ kind: 'pair', q });
-    }
-    if (a.together.length + a.lived.length + b.together.length + b.lived.length > 0) out.push({ kind: 'lists' });
-    out.push({ kind: 'more' });
-    return out;
-  }, [qs, a, b]);
+  const steps = useMemo<Step[]>(() => revealSteps(qs, a, b), [qs, a, b]);
 
   const [n, setN] = useState(() => Math.max(0, Math.min(initialStep, steps.length - 1)));
   const [flipped, setFlipped] = useState(0);
@@ -74,22 +56,12 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   // each card's marker shows the place's state (v11 section 6)
   const stateOf = useMemo(() => stateLookup({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
 
-  // the shape so far: every place revealed up to this moment
-  const preview = useMemo(() => {
-    const seenA: City[] = [], seenB: City[] = [];
-    const add = (p: Person, c?: City) => { if (c) (p === a ? seenA : seenB).push(c); };
-    steps.forEach((s, i) => {
-      if (i > n) return;
-      const now = i === n;
-      if (s.kind === 'past' && (!now || flipped >= 1)) add(s.owner, s.owner.answers[s.q.id]);
-      if (s.kind === 'pair' && IN_WORLD.has(s.q.kind)) {
-        if (!now || flipped >= 1) add(a, a.answers[s.q.id]);
-        if (!now || flipped >= 2) add(b, b.answers[s.q.id]);
-      }
-      if (s.kind === 'lists') { seenA.push(...a.together, ...a.lived); seenB.push(...b.together, ...b.lived); }
-    });
-    return buildWorld({ name: a.name, visited: seenA, dreams: [] }, { name: b.name, visited: seenB, dreams: [] });
-  }, [steps, n, flipped, a, b]);
+  // v15: colouring in our world. Every place starts grey; each card colours in what it shows
+  const args = useMemo(() => ({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
+  const finals = useMemo(() => allPlaces(args), [args]);
+  const paintBefore = useMemo(() => paintAt(args, steps, n - 1, finals), [args, steps, n, finals]);
+  const paintAfter = useMemo(() => paintAt(args, steps, n, finals), [args, steps, n, finals]);
+  const lastColouring = useMemo(() => lastColouringStep(args, steps, finals), [args, steps, finals]);
 
   // reset the cards in the same update that changes the question, so no answer ever shows face up early
   const go = (to: number) => { setFlipped(0); setMerged(false); setN(to); onStep?.(to); };
@@ -110,10 +82,17 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     <PlaceCard label={label} city={city} sub={sub} land={land} state={city ? stateOf(city) : undefined} cls={cls} />;
 
   if (step.kind === 'intro') {
-    body = (<div className="reveal-intro">
-      <p className="eyebrow center">The reveal</p>
-      <h2 className="display center">{a.name} <span className="amp">&amp;</span> {b.name}</h2>
-      <p className="lede center">{copy.revealReady}</p>
+    // v15 section 2: "Our world, so far": every place both of us named, as grey pins, before anything is revealed
+    body = (<div className="so-far">
+      <h2 className="reveal-q">{copy.soFarTitle}</h2>
+      <div className="so-far-globe">
+        <Globe land={land} pins={finals.map(f => ({ id: f.place.id, lat: f.place.lat, lon: f.place.lon, name: f.place.name, big: false, state: 'grey' as const }))}
+          intro="still" dropIn onPick={() => { /* nothing to open yet */ }} onTapEmpty={() => { /* nothing to open yet */ }}
+          label={`${finals.length} ${copy.soFarLine(finals.length)}`} />
+      </div>
+      <p className="so-far-count center">{finals.length}</p>
+      <p className="sub center">{copy.soFarLine(finals.length)}</p>
+      <button className="primary" onClick={() => go(1)}>{copy.startReveal}</button>
     </div>);
   } else if (step.kind === 'past') {
     // Act 1 (v11 section 2): one screen in two steps. The decision, then, in place, what it means.
@@ -202,23 +181,31 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     body = <More count={exploreCount(explore)} first={explore.filter(e => !e.went).slice(0, 3).map(e => `${e.place.name} · ${e.origin}`)} />;
   }
 
-  const places = preview.counts.places;
+  // the tray shows this card's colours once the card has been shown in full; Back undoes them (they're worked out
+  // from the card we're on)
+  const paint = ready ? paintAfter : paintBefore;
+  const change = ready ? cardChange(paintBefore, paintAfter) : { chips: [], focus: undefined };
+  const allColoured = n >= lastColouring && ready;
+  useEffect(() => { if (allColoured) onAllColoured?.(); }, [allColoured]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = stepKey(step), heartable = step.kind === 'past' || step.kind === 'pair' || step.kind === 'guess' || step.kind === 'lists';
   return (
-    <main className="screen reveal">
+    <main className={`screen reveal ${step.kind === 'intro' ? 'opening' : ''}`}>
       {/* a fresh set of cards for every question: reusing them would turn the old cards back face down
           with the next answers already on their faces, showing them for a moment before anyone taps */}
-      <div className="reveal-body" key={n}>{body}</div>
+      <div className="reveal-body" key={n}>
+        {heartable && onHeart && (
+          <button className={`heart ${hearts.includes(key) ? 'on' : ''}`} aria-pressed={hearts.includes(key)} aria-label={copy.heartCard} onClick={() => onHeart(key)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
+          </button>
+        )}
+        {body}
+      </div>
       <div className="reveal-nav">
         <button className="link dim" onClick={back}>Back</button>
-        {/* Next appears only once the screen needs nothing more (v11) */}
-        <button className="link strong" style={{ visibility: ready ? 'visible' : 'hidden' }} disabled={!ready} onClick={next}>{n === 0 ? 'Begin →' : n === steps.length - 1 ? 'See your world →' : 'Next →'}</button>
+        {/* Next appears only once the screen needs nothing more (v11); the opening has its own button */}
+        <button className="link strong" style={{ visibility: ready && n > 0 ? 'visible' : 'hidden' }} disabled={!ready || n === 0} onClick={next}>{n === steps.length - 1 ? 'See our world →' : 'Next →'}</button>
       </div>
-      <div className="reveal-foot" aria-live="polite">
-        {places < 3
-          ? <p className="foot-label center">{copy.worldForming}</p>
-          : <><p className="foot-label center">{copy.worldPlaces(places)}</p>
-            <Chart className="foot-chart" model={preview} land={land} mode="ours" dreams={false} label={copy.worldPlaces(places)} /></>}
-      </div>
+      {n > 0 && <Tray finals={finals} paint={paint} chips={change.chips} focus={change.focus} coloured={colouredCount(paint, finals)} land={land} />}
     </main>
   );
 }
@@ -280,7 +267,7 @@ function More({ count, first }: { count: number; first: string[] }) {
     <h2 className="reveal-q">{copy.andMore}</h2>
     {count > 0 ? (<>
       <p className="more-count center">{shown}</p>
-      <p className="meta center">{copy.toExplore}</p>
+      <p className="meta center">{copy.toExploreCount(count)}</p>
       <ul className="explore-preview">{first.map(f => <li key={f}>{f}</li>)}</ul>
     </>) : <p className="lede center">{copy.exploredAll}</p>}
   </div>);

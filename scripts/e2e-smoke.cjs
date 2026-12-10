@@ -125,11 +125,19 @@ async function answerAll(page, cities, shots) {
 
   // F9–F12: the reveal on Ravi's phone
   await ravi.getByRole('button', { name: 'Start the reveal' }).click();
-  await ravi.getByRole('button', { name: 'Begin →' }).click();
-  // v11 footer: below 3 places, only "Your world is forming"
-  const foot0 = await ravi.locator('.reveal-foot').innerText();
-  if (!/our world is forming/i.test(foot0) || await ravi.locator('.reveal-foot .foot-chart').count()) throw new Error(`footer before 3 places: ${foot0}`);
-  let q = 0, choice = 0;
+  // v15 section 2: "Our world, so far": every place as a grey pin, dropping in, and how many there are
+  await ravi.getByRole('heading', { name: 'Our world, so far' }).waitFor();
+  await ravi.waitForTimeout(400); await shot(ravi, '06c-so-far-drop.png');
+  await ravi.waitForTimeout(1200); await shot(ravi, '06d-so-far.png');
+  const soFar = Number(await ravi.locator('.so-far-count').textContent());
+  const grey = await ravi.locator('.globe-pin').evaluateAll(b => b.filter(x => x.dataset.state === 'grey').length);
+  console.log(`our world, so far: ${soFar} places (${grey} grey pins) | ${await ravi.locator('.so-far .sub').textContent()}`);
+  if (grey !== soFar) throw new Error(`the opening shows ${grey} grey pins for ${soFar} places`);
+  await ravi.getByRole('button', { name: 'Start the reveal' }).click();
+  // v15 section 3: the tray, before anything is shown
+  const tray0 = await ravi.locator('.tray-count').textContent();
+  if (tray0 !== `0 of ${soFar} places coloured in`) throw new Error(`tray before the first card: ${tray0}`);
+  let q = 0, choice = 0, hearted = false;
   const peeks = [];
   for (;;) {
     await ravi.waitForTimeout(300);
@@ -168,6 +176,43 @@ async function answerAll(page, cities, shots) {
     if (same && !fs.existsSync(path.join(OUT, '09-reveal-same.png'))) await shot(ravi, '09-reveal-same.png');
     if (await ravi.locator('.more').count()) { await ravi.waitForTimeout(1200); await shot(ravi, '09b-and-more.png'); }
     const nextQ = ravi.getByRole('button', { name: 'Next →' });
+    if (await ravi.locator('.tray').count()) console.log(`   tray: ${(await ravi.locator('.tray-chips').innerText()).replace(/\n/g, ' ') || '—'} · ${await ravi.locator('.tray-count').textContent()}`);
+    if (!hearted && await ravi.locator('.cards.two, .cards.one.matched').count()) {
+      // v15 section 4: a heart keeps the card for our story
+      hearted = true;
+      await ravi.locator('button.heart').click();
+      if (await ravi.locator('button.heart').getAttribute('aria-pressed') !== 'true') throw new Error('the heart did not turn on');
+      await shot(ravi, '09d-tray.png');
+      // Back undoes the tray: the colours go back to how they were before this card
+      const withCard = await ravi.locator('.tray-count').textContent();
+      await ravi.getByRole('button', { name: 'Back' }).click();
+      await ravi.waitForTimeout(300);
+      const complete = async () => {
+        const fl = ravi.locator('button.flip:not(:disabled):not(.shown)');
+        while (await fl.count()) { await fl.first().click(); await ravi.waitForTimeout(700); }
+        await ravi.waitForTimeout(900);
+      };
+      await complete();
+      const backTo = await ravi.locator('.tray-count').textContent();
+      console.log(`Back undoes the tray: ${withCard} -> ${backTo}`);
+      if (backTo === withCard) throw new Error('Back should undo the tray');
+      await ravi.getByRole('button', { name: 'Next →' }).click();
+      await complete();
+      if (await ravi.locator('.tray-count').textContent() !== withCard) throw new Error('Next again should colour the card in again');
+      if (await ravi.locator('button.heart').getAttribute('aria-pressed') !== 'true') throw new Error('the heart should stay on');
+    }
+    if (q === 4) {
+      // v15: under 700 px tall the tray is one row of about 72 px, and the card and its prompt stay above the fold
+      await ravi.setViewportSize({ width: 375, height: 667 });
+      await ravi.waitForTimeout(400);
+      const trayBox = await ravi.locator('.tray').boundingBox();
+      const prompt = await ravi.locator('.prompt-card').last().boundingBox();
+      await shot(ravi, '09e-short-screen.png');
+      console.log(`short screen: tray ${Math.round(trayBox.height)} px, prompt ends at ${Math.round(prompt.y + prompt.height)} of 667`);
+      if (trayBox.height > 76) throw new Error(`short-screen tray is ${trayBox.height} px`);
+      if (prompt.y + prompt.height > 667) throw new Error('the prompt is below the fold on a short screen');
+      await ravi.setViewportSize({ width: 390, height: 844 });
+    }
     if (q === 6) {
       // a reload in the middle of the reveal carries on from the same card
       const before = await ravi.locator('.reveal-body .reveal-q').first().textContent();
@@ -192,32 +237,35 @@ async function answerAll(page, cities, shots) {
       if (turning.length) peeks.push(`after step ${q}: ${turning.length} card(s) still turned`);
       continue;
     }
-    // v11: by the end the footer counts the places, with the small preview; no gold anywhere
-    console.log('footer at the end:', (await ravi.locator('.reveal-foot .foot-label').textContent()));
+    // v15: by the last card every place is coloured in, and the video for our world is already being made
+    const trayEnd = await ravi.locator('.tray-count').textContent();
+    console.log('tray at the end:', trayEnd);
+    if (trayEnd !== `${soFar} of ${soFar} places coloured in`) throw new Error(`the bar should reach N of N: ${trayEnd}`);
+    const jobs = await ravi.evaluate(() => ({ making: Object.keys(window.__videoJobs.jobs), done: window.__videoJobs.done.size }));
+    console.log('background video on the last card:', JSON.stringify(jobs));
+    if (!jobs.making.includes('stage1') && !jobs.done) throw new Error('stage 1 should start once every place is coloured in');
     const gold = await ravi.evaluate(() => [...document.querySelectorAll('*')].some(e => /255, 179, 107|255, 217, 179/.test(getComputedStyle(e).color + getComputedStyle(e).borderColor + getComputedStyle(e).backgroundColor)));
     if (gold) throw new Error('gold is still used');
-    await ravi.getByRole('button', { name: 'See your world →' }).click();
+    await ravi.getByRole('button', { name: 'See our world →' }).click();
     break;
   }
   if (peeks.length) throw new Error(`answers showed before a tap: ${peeks.join('; ')}`);
   console.log('no answer showed before its card was tapped');
 
-  // v12: the opening plays by itself after the last card, then settles on "This is our world"
-  if (await ravi.getByRole('button', { name: 'See your poster' }).count()) throw new Error('a "See your poster" button still exists');
-  await ravi.locator('main.world.ph-dim').waitFor({ timeout: 5000 });
-  let at = 0;
-  for (const [ms, name] of [[1500, '10a-title.png'], [3300, '10b-merge.png'], [6000, '10c-tour.png']]) {
-    await ravi.waitForTimeout(ms - at); at = ms; await shot(ravi, name);
-  }
-  await ravi.locator('main.world.ph-done').waitFor({ timeout: 6000 });
+  // v15 section 5: the tray's mini globe grows into the full globe of "This is our world"
+  await ravi.locator('main.world.grow').waitFor({ timeout: 5000 });
+  await ravi.waitForTimeout(350); await shot(ravi, '10a-grow.png');
+  await ravi.locator('main.world:not(.grow)').waitFor({ timeout: 4000 });
   await ravi.waitForTimeout(400);
   await shot(ravi, '11-world.png');
   const primaries = await ravi.locator('main.world .primary').allTextContents();
-  if (primaries.join('|') !== 'Where to first?') throw new Error(`expected "Where to first?" as the only primary button, got ${primaries.join(' | ')}`);
+  if (primaries.join('|') !== 'Spin the globe') throw new Error(`expected "Spin the globe" as the only primary button, got ${primaries.join(' | ')}`);
+  console.log('ending card:', (await ravi.locator('.w-card').innerText()).replace(/\n+/g, ' | '));
   const markers = await ravi.locator('.globe-pin').evaluateAll(b => b.map(x => x.dataset.state));
   const waiting = markers.filter(s => s !== 'together').length;
   const shownCount = Number(await ravi.locator('.w-number').textContent());
-  console.log(`this is our world: ${markers.length} markers (${markers.filter(s => s === 'together').length} ★, ${markers.filter(s => s === 'one').length} ◉, ${markers.filter(s => s === 'neither').length} ○), ${shownCount} waiting`);
+  console.log(`this is our world: ${markers.length} markers (${markers.filter(s => s === 'together').length} ★, ${markers.filter(s => s === 'one').length} ◉, ${markers.filter(s => s === 'neither').length} ○), ${shownCount} still to explore together`);
+  if (markers.length !== soFar) throw new Error(`the opening counted ${soFar} places, the end shows ${markers.length}`);
   if (waiting !== shownCount) throw new Error(`the card says ${shownCount}, the globe has ${waiting} ◉ and ○`);
   // v13: the legend counts each kind of place, ◉ + ○ is the hero number, and each item filters the globe
   const legendCounts = await ravi.locator('.w-filter .w-count').allTextContents();
@@ -238,34 +286,37 @@ async function answerAll(page, cities, shots) {
   console.log('★ card:', (await ravi.locator('.w-place').innerText()).replace(/\n+/g, ' | '));
   await ravi.keyboard.press('Escape');
 
-  // the share icon on the title row: the format sheet, Story selected; export both formats (before any decision)
-  await ravi.getByRole('button', { name: 'Share our world' }).click();
-  await ravi.getByRole('dialog', { name: 'Share our world' }).waitFor();
-  if (await ravi.getByRole('button', { name: /^Story/ }).getAttribute('aria-pressed') !== 'true') throw new Error('Story is not selected by default');
-  // v14: Video is the default where the phone can make it
-  await ravi.getByRole('radio', { name: 'Video' }).waitFor();
-  if (await ravi.getByRole('radio', { name: 'Video' }).getAttribute('aria-checked') !== 'true') throw new Error('Video should be the default');
-  await ravi.waitForTimeout(1500);
-  await shot(ravi, '11b-share-sheet.png');
+  // v15 section 7: the share icon opens our story pack; the video was made in the background, so it's ready (or nearly)
+  await ravi.getByRole('button', { name: 'Our story' }).click();
+  await ravi.locator('.sheet.pack').waitFor();
+  const packKinds = await ravi.locator('.pack-card').evaluateAll(els => els.map(e => `${e.dataset.kind}${e.classList.contains('on') ? '' : ' (off)'}`));
+  console.log('story pack before a decision:', packKinds.join(', '));
+  if (packKinds.some(k => k.startsWith('next'))) throw new Error('no next-stop card before a decision');
   {
     const t0 = Date.now();
-    const [dl] = await Promise.all([ravi.waitForEvent('download', { timeout: 120000 }), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+    // the option switches to Video by itself once it's ready, without sharing
+    await ravi.waitForFunction(() => [...document.querySelectorAll('.pack-card[data-kind="world"] [role="radio"]')].some(b => b.textContent === 'Video' && b.getAttribute('aria-checked') === 'true'), null, { timeout: 120000 });
+    console.log(`video ready in the pack after ${Date.now() - t0} ms more; resolution chosen: ${await ravi.evaluate(() => localStorage.getItem('ourworld.videoRes'))}`);
+    await ravi.waitForTimeout(800);
+    await shot(ravi, '11b-story-pack.png');
+    const [dl] = await Promise.all([ravi.waitForEvent('download', { timeout: 10000 }), ravi.locator('.pack-card[data-kind="world"] .pack-actions button', { hasText: 'Save' }).click()]);
     const file = path.join(OUT, 'post-story.mp4');
     await dl.saveAs(file);
     const buf = fs.readFileSync(file), at = buf.indexOf('mvhd');
     const v = buf[at + 4], timescale = v === 1 ? buf.readUInt32BE(at + 24) : buf.readUInt32BE(at + 16), dur = v === 1 ? Number(buf.readBigUInt64BE(at + 28)) : buf.readUInt32BE(at + 20);
     const ok = buf.subarray(4, 8).toString() === 'ftyp' && buf.includes('avc1');
-    console.log(`post-story.mp4: ${(buf.length / 1e6).toFixed(1)} MB, ${(dur / timescale).toFixed(2)} s, H.264 MP4: ${ok}, made in ${Date.now() - t0} ms`);
+    console.log(`post-story.mp4: ${(buf.length / 1e6).toFixed(1)} MB, ${(dur / timescale).toFixed(2)} s, H.264 MP4: ${ok}, saved in ${Date.now() - t0} ms`);
     if (!ok || Math.abs(dur / timescale - 8) > 0.1) throw new Error('expected an 8-second H.264 MP4');
   }
-  // the still image, in both formats
   await ravi.getByRole('radio', { name: 'Image' }).click();
-  for (const [label, file] of [['Story', 'poster-before.png'], ['Post', 'poster-feed.png']]) {
-    await ravi.getByRole('button', { name: new RegExp(`^${label}`) }).click();
-    const t0 = Date.now();
-    const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
-    await dl.saveAs(path.join(OUT, file));
-    console.log(`${file} ready in ${Date.now() - t0} ms`);
+  {
+    const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.locator('.pack-card[data-kind="world"] .pack-actions button', { hasText: 'Save' }).click()]);
+    await dl.saveAs(path.join(OUT, 'poster-before.png'));
+  }
+  for (const kind of ['match', 'discovery', 'mirror']) {
+    if (!(await ravi.locator(`.pack-card[data-kind="${kind}"]`).count())) continue;
+    const [dl] = await Promise.all([ravi.waitForEvent('download'), ravi.locator(`.pack-card[data-kind="${kind}"] .pack-actions button`, { hasText: 'Save' }).click()]);
+    await dl.saveAs(path.join(OUT, `story-${kind}.png`));
   }
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
 
@@ -294,7 +345,7 @@ async function answerAll(page, cities, shots) {
     await lock.click();
     return place;
   };
-  await ravi.getByRole('button', { name: 'Where to first?' }).click();
+  await ravi.getByRole('button', { name: 'Or pick in secret' }).click();
   const taraPick = await pickPlaces(0, 'Tara', 'Ravi', '12a-pick.png');
   await ravi.getByText('Tara’s pick is locked').waitFor();
   await shot(ravi, '12b-handover.png');
@@ -312,24 +363,28 @@ async function answerAll(page, cities, shots) {
   console.log(`the globe decided: ${landed} | ${await ravi.locator('.sub').first().textContent()}`);
   await ravi.waitForTimeout(600);
   await shot(ravi, '12d-decided.png');
-  // v13: no poster screen; "Share our next stop" opens the sheet directly. Shared before deciding: "Share the update"
-  await ravi.getByRole('button', { name: 'Share our next stop' }).click();
-  await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
-  await ravi.waitForTimeout(500);
+  // the secret picks' result: "Share our story" opens the pack, now with the next stop. Shared before deciding: "Share the update"
+  await ravi.getByRole('button', { name: 'Share our story' }).click();
+  await ravi.locator('.sheet.pack .pack-card[data-kind="next"]').waitFor();
+  if (await ravi.locator('.sheet-title').textContent() !== 'Share the update') throw new Error('shared before deciding: the pack should say "Share the update"');
+  await ravi.waitForTimeout(1500);
   await shot(ravi, '13-share-update.png');
-  await ravi.getByRole('radio', { name: 'Image' }).click();
-  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+  if (await ravi.getByRole('radio', { name: 'Image' }).count()) await ravi.getByRole('radio', { name: 'Image' }).click();
+  const saveWorld = () => ravi.locator('.pack-card[data-kind="world"] .pack-actions button', { hasText: 'Save' });
+  const [dlAfter] = await Promise.all([ravi.waitForEvent('download'), saveWorld().click()]);
   await dlAfter.saveAs(path.join(OUT, 'poster-story.png'));
+  const [dlNext] = await Promise.all([ravi.waitForEvent('download'), ravi.locator('.pack-card[data-kind="next"] .pack-actions button', { hasText: 'Save' }).click()]);
+  await dlNext.saveAs(path.join(OUT, 'story-next.png'));
   // place names and our names off
   await ravi.getByLabel('Show place names').uncheck();
   await ravi.getByLabel('Show our names').uncheck();
-  const [dlHidden] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+  await ravi.waitForTimeout(800);
+  const [dlHidden] = await Promise.all([ravi.waitForEvent('download'), saveWorld().click()]);
   await dlHidden.saveAs(path.join(OUT, 'poster-hidden.png'));
   console.log('saved with place names and our names off');
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
 
   // back on "This is our world": the card shows the decision, the share icon a dot; "Pick again" restarts both picks
-  await ravi.getByRole('button', { name: 'Back to our world' }).click();
   await ravi.locator('.w-next').waitFor();
   console.log('card after deciding:', (await ravi.locator('.w-card').innerText()).replace(/\n+/g, ' | '));
   if (await ravi.locator('.w-share .dot').count()) throw new Error('the update was shared already: no dot');
@@ -354,9 +409,10 @@ async function answerAll(page, cities, shots) {
   await ravi.locator('.w-share .dot').waitFor();
   console.log('new decision since the last share: dot on the share icon');
   await ravi.getByRole('button', { name: 'Share the update' }).click();
-  await ravi.getByRole('dialog', { name: 'Share the update' }).waitFor();
-  await ravi.getByRole('radio', { name: 'Image' }).click();
-  const [dlMatch] = await Promise.all([ravi.waitForEvent('download'), ravi.getByRole('button', { name: 'Save', exact: true }).click()]);
+  await ravi.locator('.sheet.pack').waitFor();
+  if (await ravi.getByRole('radio', { name: 'Image' }).count()) await ravi.getByRole('radio', { name: 'Image' }).click();
+  await ravi.waitForTimeout(800);
+  const [dlMatch] = await Promise.all([ravi.waitForEvent('download'), saveWorld().click()]);
   await dlMatch.saveAs(path.join(OUT, 'poster-match.png'));
   await ravi.locator('.sheet-backdrop').click({ position: { x: 10, y: 10 } });
   if (await ravi.getByText('Make our poster').count()) throw new Error('"Make our poster" is still on screen');
@@ -386,7 +442,8 @@ async function answerAll(page, cities, shots) {
 
   // F17: the finished game is kept, and a reload goes straight back to the poster
   await ravi.goto(BASE);
-  await ravi.locator('main.world.ph-done').waitFor({ timeout: 10000 });
+  await ravi.locator('main.world:not(.grow) .w-card').waitFor({ timeout: 10000 });
+  if (!(await ravi.getByRole('button', { name: 'Spin the globe' }).count())) throw new Error('reopened: Spin the globe should be back');
   if (await ravi.locator('.w-next').count()) throw new Error('"Next stop" should not survive reopening');
   console.log('reload after finishing: "This is our world", before a decision');
 

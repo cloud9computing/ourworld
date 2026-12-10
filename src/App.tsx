@@ -7,13 +7,13 @@ import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite
 import { exploreList, placeStates, stateCounts, togetherPlaces } from './lib/explore';
 import { centreOf } from './lib/shape/fit';
 
-import { World } from './screens/World';
+import { World, decidedLine, postMarkers } from './screens/World';
 import { Picks } from './screens/Picks';
 import { pickOrder, type Decision } from './lib/picks';
 import { Explore } from './screens/Explore';
 import { buildWorld } from './lib/shape/world';
 import { clearGame, countGamePlayed, gamesPlayed, loadGame, myAnswers, randomHex, saveGame, withPartner, withShared, type Game } from './state/game';
-import { bothPeople, isJustMet, me, mentions, placeCount } from './state/people';
+import { bothPeople, isJustMet, me, placeCount } from './state/people';
 import { Landing } from './screens/Landing';
 import { Setup } from './screens/Setup';
 import { Invite } from './screens/Invite';
@@ -26,12 +26,17 @@ import { Sealed } from './screens/Sealed';
 import { Scanner } from './components/Scanner';
 import { Reveal } from './screens/Reveal';
 import { BOT_HASHES, BOT_NAME, botAnswers } from './lib/bot';
+import { revealSteps } from './lib/reveal/steps';
+import { storyCards } from './lib/post/story';
+import { dropVideo, videoKey, wantVideo } from './lib/post/jobs';
+import type { PostOptions } from './lib/post/render';
+import { JUST_MET, type BankQuestion } from './data/bank';
 
 type View =
   | { kind: 'home' } | { kind: 'setup' } | { kind: 'invite' } | { kind: 'join'; invite: InviteData } | { kind: 'scanInvite' }
   | { kind: 'q'; i: number } | { kind: 'chapter'; act: Act; i: number } | { kind: 'list'; which: 'together' | 'lived' }
   | { kind: 'review' } | { kind: 'sealed' } | { kind: 'scanAnswers' } | { kind: 'reveal' }
-  | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'world'; opening?: boolean } | { kind: 'picks'; only?: City };
+  | { kind: 'explore' } | { kind: 'scanShared' } | { kind: 'world'; opening?: boolean; pack?: boolean } | { kind: 'picks'; only?: City };
 
 /** Where someone lands when they come back to a game in progress (F6: reopening resumes). */
 function resume(g: Game): View {
@@ -121,13 +126,22 @@ export function App() {
   const myPerson = useMemo(() => (index && g ? me(index, g) : null), [index, g]);
   const myModel = useMemo(() => buildWorld(myPerson?.places ?? { name: '', visited: [], dreams: [] }), [myPerson]);
   const people = useMemo(() => (index && g ? bothPeople(index, g) : null), [index, g]);
-  const continentOf = useCallback((cc: string) => index?.continentOf(cc) ?? '', [index]);
   const stateArgs = useMemo(() => (g && people ? { tier: g.tier, questions: g.questions, a: people[0], b: people[1], been: g.been ?? {}, went: g.went ?? [] } : null), [g, people]);
   const explore = useMemo(() => (stateArgs ? exploreList(stateArgs) : []), [stateArgs]);
   const states = useMemo(() => (stateArgs ? placeStates(stateArgs) : []), [stateArgs]);
-  // v8: the poster's centre point (from places someone has been), which the explore globe opens facing
-  const worldModel = useMemo(() => (people ? buildWorld(people[0].places, people[1].places, { continentOf, mentions: mentions(people[0], people[1]), states }) : null), [people, continentOf, states]);
   const centre = useMemo(() => centreOf(states.filter(s => s.state !== 'neither').map(s => s.members[0])), [states]);
+
+  // v15 section 8: the shared video is made in the background. What it shows, with or without a next stop (the
+  // story pack's defaults: Story, names and place names shown)
+  const postOpts = useCallback((decision?: Decision): PostOptions | null => (people && land && index ? {
+    format: 'story', names: [people[0].name, people[1].name], showNames: true, showPlace: true, markers: postMarkers(states),
+    counts: stateCounts(states), explore, decision, isAmbiguous: index.isAmbiguous, land, link: `${location.origin}/s`,
+  } : null), [people, land, index, states, explore]);
+  // stage 1 starts once every place has its final colour (still on the cards), and starts again if what it shows changes
+  const [colouredGame, setColouredGame] = useState('');
+  const stage1 = useMemo(() => (g && (g.revealDone || colouredGame === g.gameId) ? postOpts() : null), [g, colouredGame, postOpts]);
+  const stage1Key = stage1 ? videoKey(stage1) : '';
+  useEffect(() => { if (stage1) wantVideo('stage1', stage1); }, [stage1Key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const notices = notice ? <p className="notice" role="status" onClick={() => setNotice('')}>{notice}</p> : null;
 
@@ -259,22 +273,31 @@ export function App() {
       const updated = !!(mine.sharedAt && mine.decidedAt && mine.sharedAt < mine.decidedAt);
       const onShared = () => setMine({ sharedAt: Date.now() });
       // the shared image's globe turns to the next stop once there's a decision
+      const steps = () => revealSteps(g.questions.map(id => byId.get(id)).filter((q): q is BankQuestion => !!q), people[0], people[1]);
+      const pack = (d?: Decision) => storyCards({ steps: steps(), a: people[0], b: people[1], been: g.been ?? {}, hearts: g.hearts ?? [], decision: d,
+        justMet: g.tier === JUST_MET, isSmall: index.isSmall, decidedLine: d && decidedLine(d) });
+      // a next stop: its video starts in the background straight away (Spin again stops it; Hell yes keeps it)
+      const nextVideo = (d: Decision) => { const o = postOpts(d); if (o) wantVideo('stage2', o); };
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
+        hearts={g.hearts ?? []} onHeart={key => update({ ...g, hearts: (g.hearts ?? []).includes(key) ? (g.hearts ?? []).filter(k => k !== key) : [...(g.hearts ?? []), key] })}
+        onAllColoured={() => setColouredGame(g.gameId)}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world', opening: true }); }} />;
-      else if (view.kind === 'world') page = <World model={worldModel!} isAmbiguous={index.isAmbiguous} names={names} states={states} explore={explore}
+      else if (view.kind === 'world') page = <World key={view.pack ? 'pack' : 'world'} isAmbiguous={index.isAmbiguous} names={names} states={states} explore={explore}
         together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
         opening={!!view.opening} decision={mine.decision} update={updated} onOpened={() => setView({ kind: 'world' })}
-        onWhereFirst={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
+        pack={pack} packOpen={view.pack}
+        onLanded={nextVideo} onSpinAgain={() => dropVideo('stage2')} onDecide={d => { decide(d); nextVideo(d); }}
+        onSecret={() => setView({ kind: 'picks' })} onOnlyOne={place => setView({ kind: 'picks', only: place })}
         onPickAgain={() => { setMine({ decision: undefined, decidedAt: undefined }); setView({ kind: 'picks' }); }}
         onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} onShared={onShared} />;
       else if (view.kind === 'picks') {
         const [first, second] = pickOrder([people[0], people[1]]);
         page = <Picks entries={explore} order={[first.name, second.name]} land={land} only={view.only}
           bot={g.bot ? g.partnerName : undefined}
-          share={{ names, states, counts: stateCounts(states), isAmbiguous: index.isAmbiguous, update: updated, onShared }}
-          onDecided={decide} onBack={() => setView({ kind: 'world' })} onCancel={() => setView({ kind: 'world' })} />;
+          share={{ states, openPack: () => setView({ kind: 'world', pack: true }) }}
+          onDecided={d => { decide(d); nextVideo(d); }} onBack={() => setView({ kind: 'world' })} onCancel={() => setView({ kind: 'world' })} />;
       }
       else page = <Explore list={explore} partner={g.partnerName}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}

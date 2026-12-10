@@ -11,14 +11,14 @@ const RING_SEP = 24;
 export type GlobePin = {
   id: number; lat: number; lon: number; name: string; big: boolean; one?: boolean;
   /** v12: every place shows its state marker: ★ been together, ◉ to show each other, ○ someday. */
-  state?: 'together' | 'one' | 'neither';
+  state?: 'together' | 'one' | 'neither' | 'grey';
 };
 const stateOf = (p: GlobePin) => p.state ?? (p.one ? 'one' : 'neither');
 export type GlobeHandle = {
   /** Turn the globe to centre a place. */
   flyTo: (id: number, ms?: number) => Promise<void>;
   /** Spin fast, slow down over about four seconds and settle on this place. */
-  spinTo: (id: number) => Promise<void>;
+  spinTo: (id: number, ms?: number) => Promise<void>;
   /** A burst on a ring (the match celebration). */
   burst: (id: number) => void;
   /**
@@ -51,7 +51,12 @@ export const Globe = forwardRef<GlobeHandle, {
   intro?: 'tilt' | 'tour' | 'still';
   /** v13 legend filter: only markers in this state at full strength; the rest dimmed to about 25%. */
   only?: 'together' | 'one' | 'neither';
-}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only }, ref) {
+  /** v15 opening: the pins drop in one by one, about a second in all. */
+  dropIn?: boolean;
+  /** v15 tray: a small globe; markers drawn at this fraction of their size. */
+  mini?: number;
+}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only, dropIn = false, mini = 1 }, ref) {
+  const born = useRef(performance.now());
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
   const view = useRef({ lat: 89 * D, lon: 0, zoom: 1.15, vLon: 0, vLat: 0, idle: true, opacity: 1 });
@@ -158,36 +163,52 @@ export const Globe = forwardRef<GlobeHandle, {
       // overlapping rings are nudged apart on screen, as on the poster (v8 section 3)
       const shown = props.current.pins.filter(pin => !lit.current || lit.current.has(pin.id))
         .map(pin => ({ pin, q: p(...vecOf(pin.lat, pin.lon)) })).filter(x => x.q[2] > 0);
-      const at = nudge(shown.map(x => ({ x: cx + x.q[0] * R, y: cy + x.q[1] * R })), RING_SEP, 30);
+      const at = nudge(shown.map(x => ({ x: cx + x.q[0] * R, y: cy + x.q[1] * R })), RING_SEP * mini, 30 * mini);
       placed.current = new Map(shown.map((x, i) => [x.pin.id, at[i]]));
       for (const [i, { pin, q }] of shown.entries()) {
-        const d = q[2], px = at[i].x, py = at[i].y;
+        const d = q[2], px = at[i].x;
+        let py = at[i].y;
+        if (dropIn && !reduceMotion()) {
+          // each pin drops in at its own moment: about a second for all of them
+          const idx = props.current.pins.indexOf(pin), appear = born.current + (idx * 1000) / Math.max(1, props.current.pins.length);
+          if (now < appear) continue;
+          const k = Math.min(1, (now - appear) / 260);
+          py -= (1 - k) * 22;
+        }
         // a legend filter dims every other kind of marker
         const dim = props.current.only && stateOf(pin) !== props.current.only ? 0.25 : 1;
         const op0 = v.opacity; v.opacity = op0 * dim;
-        const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel ? 1.35 : 1);
+        const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel ? 1.35 : 1) * mini;
         const s = 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
         if (pin.id === sel) {
           // the selected place: two soft rings around it
           ctx.globalAlpha = v.opacity * 0.35; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 1;
           for (const k of [2.1, 3.1]) { ctx.beginPath(); ctx.arc(px, py, base * k * s, 0, Math.PI * 2); ctx.stroke(); }
         }
+        if (stateOf(pin) === 'grey') {
+          // v15: a place not coloured in yet: a plain grey pin
+          ctx.globalAlpha = v.opacity * (0.5 + 0.5 * d); ctx.fillStyle = '#8d8698';
+          ctx.beginPath(); ctx.arc(px, py, 3.6 * Math.max(mini, 0.6), 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(244,240,232,.35)'; ctx.lineWidth = 1; ctx.stroke();
+          v.opacity = op0;
+          continue;
+        }
         if (stateOf(pin) === 'together') {
           // ★ been together: a white four-point star with a pink glow
           ctx.globalAlpha = v.opacity * (0.6 + 0.4 * d) * 0.35; ctx.fillStyle = LOOK.pink;
-          ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(px, py, 9 * mini, 0, Math.PI * 2); ctx.fill();
           ctx.globalAlpha = v.opacity * (0.6 + 0.4 * d); ctx.fillStyle = '#fff';
-          const a = 8, b2 = a * 0.24;
+          const a = 8 * mini, b2 = a * 0.24;
           ctx.beginPath(); ctx.moveTo(px, py - a); ctx.lineTo(px + b2, py - b2); ctx.lineTo(px + a, py); ctx.lineTo(px + b2, py + b2);
           ctx.lineTo(px, py + a); ctx.lineTo(px - b2, py + b2); ctx.lineTo(px - a, py); ctx.lineTo(px - b2, py - b2); ctx.closePath(); ctx.fill();
           v.opacity = op0;
           continue;
         }
         ctx.globalAlpha = v.opacity * (0.55 + 0.45 * d) * (pin.big ? 1 : 0.88);
-        ctx.strokeStyle = LOOK.pink; ctx.lineWidth = pin.big ? 2.4 : 2;
+        ctx.strokeStyle = LOOK.pink; ctx.lineWidth = (pin.big ? 2.4 : 2) * Math.max(mini, 0.6);
         ctx.beginPath(); ctx.arc(px, py, base * s, 0, Math.PI * 2); ctx.stroke();
         // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (a dream) stays hollow
-        if (stateOf(pin) === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill(); }
+        if (stateOf(pin) === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6 * Math.max(mini, 0.6), 0, Math.PI * 2); ctx.fill(); }
         if (pin.id === sel) { ctx.globalAlpha = v.opacity * 0.25; ctx.fillStyle = LOOK.pink; ctx.beginPath(); ctx.arc(px, py, base * 2.2, 0, Math.PI * 2); ctx.fill(); }
         v.opacity = op0;
       }
@@ -201,7 +222,7 @@ export const Globe = forwardRef<GlobeHandle, {
         const t = (now - b.t0) / 1400;
         ctx.globalAlpha = v.opacity * (1 - t);
         ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 3 * (1 - t) + 0.5;
-        ctx.beginPath(); ctx.arc(cx + x * R, cy + y * R, 10 + t * 70, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx + x * R, cy + y * R, (10 + t * 70) * mini, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.globalAlpha = 1;
       raf = requestAnimationFrame(frame);
@@ -303,7 +324,7 @@ export const Globe = forwardRef<GlobeHandle, {
     });
     return {
       flyTo: (id, ms = 700) => (reduceMotion() ? turnTo(id, 1, 0, x => x) : turnTo(id, ms, 0, easeInOut)),
-      spinTo: async id => {
+      spinTo: async (id, ms = 4000) => {
         if (reduceMotion()) {
           // reduced motion: a short fade straight to the chosen place
           const v = view.current;
@@ -312,7 +333,7 @@ export const Globe = forwardRef<GlobeHandle, {
           for (let i = 0; i <= 10; i++) { v.opacity = i / 10; await new Promise(r => setTimeout(r, 15)); }
           return;
         }
-        await turnTo(id, 4000, -3, easeOut);
+        await turnTo(id, ms, ms < 3000 ? -2 : -3, easeOut);
       },
       burst: id => { bursts.current.push({ id, t0: performance.now() }); },
       tour: (ms, onLit) => new Promise<void>(resolve => {

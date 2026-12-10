@@ -2,8 +2,8 @@
 // decision last for the session only.
 import type { City } from './places/index';
 
-/** How the next stop was decided. 'only': one place was left, so there was nothing to pick. */
-export type DecisionHow = 'same' | 'chosen' | 'globe' | 'only';
+/** How the next stop was decided. 'only': one place was left, so there was nothing to pick. 'spin': the globe picked it and we said hell yes (v15). */
+export type DecisionHow = 'same' | 'chosen' | 'globe' | 'only' | 'spin';
 export type Decision = {
   place: City; how: DecisionHow;
   /** Whose pick it was (chosen together, or the globe's choice). */
