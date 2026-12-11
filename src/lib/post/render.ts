@@ -4,14 +4,16 @@ import { LOOK } from '../shape/chart';
 import { loadCanvasFonts, loadFontCss } from '../assets';
 import type { City } from '../places/index';
 import type { ExploreEntry } from '../explore';
-import type { Decision } from '../picks';
 import { postHighlight, placeName, statsParts, type Counts } from './content';
 import { FPS, LOOP_S, POST_LAYOUT, POST_SIZE, postScene, postView, projector, LABEL_SIZE, type PostFormat, type PostMarker, type View } from './scene';
-import { postTextSvg } from './text';
+import { postTextSvg, type Measure } from './text';
+import { drawHeart } from '../shape/heart';
 
 export type PostOptions = {
   format: PostFormat; names: [string, string]; showNames: boolean; showPlace: boolean;
-  markers: PostMarker[]; counts: Counts; explore: ExploreEntry[]; decision?: Decision;
+  markers: PostMarker[]; counts: Counts; explore: ExploreEntry[];
+  /** Our next stop, picked by Our World (v16): the heart on the globe and the highlight. None: no highlight. */
+  next?: City;
   isAmbiguous: (c: City) => boolean; land: ArrayLike<number>; link: string;
 };
 
@@ -40,15 +42,25 @@ function loadImage(svg: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Text widths measured with the same font files the post's text layer embeds. */
+function canvasMeasure(): Measure {
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  return (t, font, size) => {
+    ctx.font = font === 'serif' ? `italic ${size}px "Post Serif", serif` : `${font === 'sansBold' ? 600 : 400} ${size}px "Post Sans", sans-serif`;
+    return ctx.measureText(t).width;
+  };
+}
+
 export async function postAssets(o: PostOptions, embedFonts = true): Promise<PostAssets> {
   const [fontCss] = await Promise.all([embedFonts ? loadFontCss() : Promise.resolve(undefined), loadCanvasFonts()]);
-  const hl = postHighlight(o.explore, { decision: o.decision, showPlace: o.showPlace, isAmbiguous: o.isAmbiguous });
-  const text = await loadImage(postTextSvg({ format: o.format, names: o.names, showNames: o.showNames, stats: statsParts(o.counts), highlight: hl?.line, link: o.link, fontCss }));
-  // the highlight place is the one marker with a label (and a glow, even when place names are hidden)
+  const hl = postHighlight({ next: o.next, showPlace: o.showPlace, isAmbiguous: o.isAmbiguous });
+  const text = await loadImage(postTextSvg({ format: o.format, names: o.names, showNames: o.showNames, stats: statsParts(o.counts),
+    highlight: hl && { line: hl.line, sub: hl.sub }, link: o.link, fontCss, measure: canvasMeasure() }));
+  // our next stop is the one marker with a label (and the heart, even when place names are hidden)
   const focus = hl ? o.markers.find(m => m.id === hl.place.id) ?? o.markers.find(m => Math.abs(m.lat - hl.place.lat) < 0.5 && Math.abs(m.lon - hl.place.lon) < 0.5) : undefined;
   return {
     o, text, view: postView(o.markers, focus), focusId: focus?.id,
-    label: hl && o.showPlace ? placeName(hl.place, o.isAmbiguous).toUpperCase() : undefined,
+    label: hl && o.showPlace ? placeName(hl.place, o.isAmbiguous) : undefined,
     land: landVectors(o.land),
   };
 }
@@ -82,7 +94,7 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
     for (let j = 0; j < pts.length; j += 2) ctx.fillRect(pts[j] - dot / 2, pts[j + 1] - dot / 2, dot, dot);
   });
 
-  // markers: ★ been together, ◉ to show each other, ○ someday; the highlight place larger and glowing
+  // markers: ★ been together, ◉ to show each other, ○ someday; our next stop is the heart, inside its glow
   const glowDisc = (x: number, y: number, r: number, alpha: number) => {
     const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, `rgba(255,46,126,${alpha})`); gr.addColorStop(1, 'rgba(255,46,126,0)');
@@ -91,7 +103,15 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
   for (const m of [...sc.items].sort((u, v) => Number(u.focus) - Number(v.focus))) {
     const s = (m.focus ? 1.5 : 1) * k, fade = 0.55 + 0.45 * m.depth;
     ctx.globalAlpha = fade;
-    if (m.focus) glowDisc(m.x, m.y, 34 * k, 0.35 + 0.35 * sc.pulse);
+    if (m.focus) {
+      glowDisc(m.x, m.y, 40 * k, 0.3 + 0.3 * sc.pulse);
+      ctx.globalAlpha = 0.4; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 1.6 * k;
+      for (const rr of [24, 34]) { ctx.beginPath(); ctx.arc(m.x, m.y, rr * k * (1 + 0.06 * sc.pulse), 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      // the glints twinkle on the glow's beat (both every 2 seconds), so the loop stays seamless
+      drawHeart(ctx, m.x, m.y, 14 * k, t);
+      continue;
+    }
     if (m.state === 'together') {
       glowDisc(m.x, m.y, 16 * s, 0.6 * m.glow);
       const r = 9 * s, b = r * 0.24;
@@ -108,13 +128,14 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // the one label, beside the highlight place, with a short leader line
+  // the one label, a pill beside the heart, clear of every other marker
   if (sc.label) {
-    const [x1, y1, x2, y2] = sc.label.lead;
-    ctx.strokeStyle = 'rgba(244,240,232,.65)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.font = `${LABEL_SIZE}px "Post Mono", "Space Mono", monospace`;
-    ctx.fillStyle = LOOK.cream; ctx.textAlign = sc.label.anchor === 'start' ? 'left' : 'right'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(sc.label.text, sc.label.x, sc.label.y);
+    const { x0, y0, w, h } = sc.label.box;
+    ctx.fillStyle = 'rgba(11,10,18,.9)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, h / 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,46,126,.75)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = `600 ${LABEL_SIZE}px "Post Sans", Inter, sans-serif`;
+    ctx.fillStyle = LOOK.cream; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(sc.label.text, x0 + w / 2, y0 + h / 2 + 1);
   }
 }
 

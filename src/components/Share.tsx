@@ -1,111 +1,93 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { postImage, type PostOptions } from '../lib/post/render';
-import { storySvg, STORY, type StoryCard } from '../lib/post/story';
-import { loadFontCss, svgToPng } from '../lib/assets';
 import { useVideo, videoKey } from '../lib/post/jobs';
-import { download } from './PostPreview';
 
-/** Shares files (or saves them where the phone can't share). True once shared; false if cancelled or it failed. */
-async function shareFiles(files: File[], onError: (m: string) => void): Promise<boolean> {
+/** How long a tap waits for the video before the still image is shared instead (v16 section 7). */
+export const WAIT_MS = 10_000;
+
+export function download(file: File) {
+  const url = URL.createObjectURL(file);
+  const el = document.createElement('a');
+  el.href = url; el.download = file.name;
+  document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Shares a file (or saves it where the phone can't share). True once shared; false if cancelled or it failed. */
+async function shareFile(file: File, onError: (m: string) => void, quiet = false): Promise<boolean> {
   try {
-    if (navigator.canShare?.({ files })) await navigator.share({ files, title: copy.brand });
-    else files.forEach(download);
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: copy.brand });
+    else download(file);
     return true;
   } catch (e) {
     const name = (e as Error).name;
-    if (name !== 'AbortError') onError((e as Error).message || 'Something went wrong sharing.');
+    if (name !== 'AbortError' && !quiet) onError((e as Error).message || 'Something went wrong sharing.');
     return false;
   }
 }
 
 /**
- * Sharing our world: the video, made in the background, so a tap shares it at once. Until the video is ready the
- * still image stands in (it's made as soon as the screen opens). One tap, one file: no sheet.
+ * Share Our World (v16 section 7): the video, made in the background, shared at once when it's ready. Not ready
+ * yet: the button fills from left to right as it's wrapped up, then reads "Share Our World" again, and a second tap
+ * opens the share sheet (a phone only opens it straight after a tap). After 10 seconds the still image is shared
+ * instead, without a word. No video on this phone: the still image. Never a word about the video anywhere.
  */
 export function useWorldShare(o: PostOptions | undefined, onShared?: () => void) {
   const video = useVideo(o);
   const key = o ? videoKey(o) : '';
   const [image, setImage] = useState<{ key: string; file: File } | null>(null);
   const [error, setError] = useState('');
-  const [shared, setShared] = useState(false);
+  // waiting: tapped before the video was ready (when); fallback: waited too long, the image goes instead
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [fallback, setFallback] = useState(false);
   useEffect(() => {
     if (!o) return;
     let live = true;
     postImage(o).then(b => { if (live) setImage({ key, file: new File([b], 'our-world.png', { type: 'image/png' }) }); }).catch(() => undefined);
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // what's shown changed: start again
+  useEffect(() => { setWaiting(null); setFallback(false); }, [key]);
   const videoFile = useMemo(() => (video.state === 'ready' ? new File([video.blob], 'our-world.mp4', { type: 'video/mp4' }) : null), [video]);
-  const file = videoFile ?? (image?.key === key ? image.file : null);
-  // a short "Shared." that fades on its own
-  useEffect(() => { if (!shared) return; const t = window.setTimeout(() => setShared(false), 2500); return () => window.clearTimeout(t); }, [shared]);
-  const share = async () => {
-    if (!file) return;
-    setError('');
-    if (await shareFiles([file], setError)) { setShared(true); onShared?.(); }
-  };
-  return { file, kind: videoFile ? 'video' as const : 'image' as const, videoComing: !videoFile && video.supported && video.state === 'making', share, error, shared };
-}
+  const imageFile = image?.key === key ? image.file : null;
+  // no video on this phone (or it failed): the image is the post
+  const noVideo = video.supported === false || video.state === 'failed';
+  const file = videoFile ?? (noVideo || fallback ? imageFile : null);
+  const latest = useRef({ imageFile, onShared });
+  latest.current = { imageFile, onShared };
 
-/** The share button and its one line underneath: getting ready, the image for now, shared, or what went wrong. */
-export function ShareButton({ s, label }: { s: ReturnType<typeof useWorldShare>; label: string }) {
-  return (<>
-    <button className="primary" disabled={!s.file} onClick={() => void s.share()}>{s.file ? label : copy.gettingReady}</button>
-    {s.error ? <p className="error center">{s.error}</p>
-      : s.shared ? <p className="hint center share-note" role="status">{copy.sharedNote}</p>
-        : s.videoComing ? <p className="hint center share-note">{copy.videoComing}</p> : null}
-  </>);
-}
-
-/** "Share more": the pictures beside our world's video (a match, our happiest), previewed, shared together. */
-export function ShareMore({ cards, names, onClose, onShared }: {
-  cards: StoryCard[]; names: [string, string]; onClose: () => void; onShared?: () => void;
-}) {
-  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(cards.map(c => [c.kind, true])));
-  const [made, setMade] = useState<Record<string, { file: File; url: string }>>({});
-  const [error, setError] = useState('');
+  // ten seconds after the tap and still no video: share the image instead (quietly back to the button if the phone
+  // won't open the share sheet without a fresh tap)
   useEffect(() => {
-    let live = true;
-    const urls: string[] = [];
-    (async () => {
-      const css = await loadFontCss().catch(() => undefined);
-      for (const c of cards) {
-        const blob = await svgToPng(storySvg(c.content, { names, link: `${location.origin}/s`, fontCss: css }), STORY.w, STORY.h);
-        if (!live) return;
-        const url = URL.createObjectURL(blob);
-        urls.push(url);
-        setMade(m => ({ ...m, [c.kind]: { file: new File([blob], `our-${c.kind}.png`, { type: 'image/png' }), url } }));
-      }
-    })().catch(e => setError((e as Error).message));
-    return () => { live = false; urls.forEach(u => URL.revokeObjectURL(u)); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const picked = cards.filter(c => on[c.kind]);
-  const files = picked.map(c => made[c.kind]?.file).filter((f): f is File => !!f);
-  const ready = picked.length > 0 && files.length === picked.length;
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <section className="sheet more-sheet" role="dialog" aria-label={copy.shareMore} onClick={e => e.stopPropagation()}>
-        <div className="eg-grab" aria-hidden />
-        <div className="pack-top"><button className="link back" onClick={onClose}>← {copy.ourWorldBack}</button></div>
-        <h2 className="sheet-title">{copy.shareMore}</h2>
-        <div className="more-cards">
-          {cards.map(c => (
-            <label key={c.kind} className={`more-card ${on[c.kind] ? 'on' : ''}`} data-kind={c.kind}>
-              <span className="more-thumb">{made[c.kind] ? <img src={made[c.kind].url} alt={c.content.title} /> : <span className="pack-wait" />}</span>
-              <span className="more-label">
-                <input type="checkbox" checked={!!on[c.kind]} onChange={e => setOn(o => ({ ...o, [c.kind]: e.target.checked }))} />
-                {c.kind === 'match' ? copy.storyMatch : copy.storyMirror}
-              </span>
-              <span className="pack-sub">{c.content.places.map(p => p.place.name).join(' · ')}</span>
-            </label>
-          ))}
-        </div>
-        {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={!ready} onClick={async () => { if (await shareFiles(files, setError)) { onShared?.(); onClose(); } }}>
-          {!ready ? (picked.length ? copy.gettingReady : copy.pickAPicture) : files.length === 1 ? copy.sharePicture : copy.sharePictures(files.length)}
-        </button>
-        <button className="secondary" disabled={!ready} onClick={() => { files.forEach(download); onShared?.(); }}>{copy.save}</button>
-      </section>
-    </div>
-  );
+    if (waiting === null || videoFile) return;
+    const t = window.setTimeout(async () => {
+      setWaiting(null); setFallback(true);
+      const f = latest.current.imageFile;
+      if (f && await shareFile(f, () => undefined, true)) latest.current.onShared?.();
+    }, Math.max(0, waiting + WAIT_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [waiting, videoFile]);
+  // the video's done while we wait: back to "Share Our World", for the second tap
+  useEffect(() => { if (videoFile) setWaiting(null); }, [videoFile]);
+
+  const share = async () => {
+    setError('');
+    if (!file) { if (waiting === null) setWaiting(Date.now()); return; }
+    if (await shareFile(file, setError)) onShared?.();
+  };
+  const progress = waiting !== null && video.state === 'making' ? video.progress : waiting !== null ? 0 : undefined;
+  return { file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting !== null, progress, share, error };
+}
+
+/** The Share Our World button: a progress bar while the video is wrapped up (no other words about it). */
+export function ShareButton({ s, label, className = '' }: { s: ReturnType<typeof useWorldShare>; label: string; className?: string }) {
+  return (<>
+    <button className={`primary share-btn ${s.wrapping ? 'wrapping' : ''} ${className}`} aria-busy={s.wrapping}
+      style={s.wrapping ? { ['--p' as string]: `${Math.round((s.progress ?? 0) * 100)}%` } : undefined}
+      onClick={() => void s.share()} data-kind={s.file ? s.kind : 'none'}>
+      <span>{s.wrapping ? copy.wrappingUp : label}</span>
+    </button>
+    {s.error && <p className="error center">{s.error}</p>}
+  </>);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setFor, byId } from '../src/data/bank';
-import { beenKey, exploreList, placeStates, type StateArgs } from '../src/lib/explore';
+import { beenKey, placeStates, type StateArgs } from '../src/lib/explore';
 import type { City } from '../src/lib/places/index';
 import type { Person } from '../src/state/people';
 
@@ -38,10 +38,7 @@ const been = {
 const args: StateArgs = { tier: 2, questions: q, a: ravi, b: tara, been, went: [] };
 
 import { allPlaces, cardChange, colouredCount, lastColouringStep, paintAt } from '../src/lib/colouring';
-import { revealSteps, stepKey } from '../src/lib/reveal/steps';
-import { spinCandidates, spinOrigin, spinPick } from '../src/lib/spin';
-import { storyCards, storySvg, wrap } from '../src/lib/post/story';
-import { postHighlight } from '../src/lib/post/content';
+import { revealSteps } from '../src/lib/reveal/steps';
 import { copy } from '../src/data/copy';
 
 const steps = revealSteps(q.map(id => byId.get(id)!), ravi, tara);
@@ -99,72 +96,12 @@ describe('colouring in our world (v15 sections 2 and 3)', () => {
   });
 });
 
-describe('Spin the globe (v15 section 6)', () => {
-  const list = exploreList(args);
-  it('lands only on ◉ and ○ places, never a turned-down one', () => {
-    const first = spinPick(list, [], 0)!;
-    for (let r = 0; r < 1; r += 0.01) expect(spinPick(list, [first.place.id], r)!.place.id).not.toBe(first.place.id);
-    for (const e of list) expect(['one', 'neither']).toContain(e.state);
-  });
-  it('a place we both dream of is twice as likely', () => {
-    const dream = list.find(e => e.bothDream)!;
-    const other = list.find(e => !e.bothDream)!;
-    const hits = (id: number) => { let n = 0; for (let i = 0; i < 1000; i++) if (spinPick(list, [], (i + 0.5) / 1000)!.place.id === id) n++; return n; };
-    expect(hits(dream.place.id)).toBeCloseTo(2 * hits(other.place.id), -1);
-  });
-  it('every place turned down: nothing left to land on', () => {
-    expect(spinPick(list, list.map(e => e.place.id), 0.5)).toBeUndefined();
-    expect(spinCandidates(list, [])).toHaveLength(list.length);
-  });
-  it('the landing card says where it came from', () => {
-    const dream = list.find(e => e.bothDream)!;
-    const mine = list.find(e => !e.bothDream && e.ask === 'Ravi')!;
-    expect(spinOrigin(dream, copy.fromWorld, copy.weBothDreamOfIt)).toBe('We both dream of it');
-    expect(spinOrigin(mine, copy.fromWorld, copy.weBothDreamOfIt)).toBe('From Ravi’s world');
-    expect(copy.oneOf(11)).toBe('1 of 11 places still to explore together');
-  });
-  it('the shared post names a spin result', () => {
-    const hl = postHighlight(list, { decision: { place: kyoto, how: 'spin' }, showPlace: true, isAmbiguous: () => false });
-    expect(hl!.line).toBe('Next stop: Kyoto');
-  });
-});
-
-describe('Share more: the pictures beside our world’s video', () => {
-  const cardsFor = (hearts: string[] = []) => storyCards({ steps, a: ravi, b: tara, hearts });
-  it('a match and our happiest; no next stop (it’s on the video)', () => {
-    expect(cardsFor().map(c => c.kind)).toEqual(['match', 'mirror']);
-  });
-  it('the match is the first card where we both said the same place', () => {
-    expect(cardsFor()[0].content.places[0].place.name).toBe('Rome');
-  });
-  it('our happiest shows both answers, each labelled by who it’s about (as on the reveal card)', () => {
-    const m = cardsFor()[1].content;
-    expect(m.title).toBe('Where we saw each other happiest');
-    expect(m.places.map(p => p.label)).toEqual(['Tara, happiest in', 'Ravi, happiest in']);
-  });
-  it('a match we kept with a heart comes first', () => {
-    const matches = steps.filter(s => s.kind === 'pair' && ravi.answers[s.q.id] && tara.answers[s.q.id]?.id === ravi.answers[s.q.id]!.id);
-    const later = matches[matches.length - 1];
-    expect(cardsFor([stepKey(later)])[0].key).toBe(stepKey(later));
-  });
-  it('nothing to show: left out', () => {
-    expect(storyCards({ steps: steps.filter(s => s.kind === 'intro'), a: ravi, b: tara, hearts: [] })).toEqual([]);
-  });
-  it('draws each card at 1080×1920, with its words escaped', () => {
-    const m = cardsFor()[0];
-    const svg = storySvg(m.content, { names: ['R&D', 'Tara'], link: 'https://ourworld.example/s' });
-    expect(svg).toContain('width="1080" height="1920"');
-    expect(svg).toContain('R&amp;D');
-    expect(svg).toContain('ourworld.example');
-    expect(wrap('one two three four', 9)).toEqual(['one two', 'three', 'four']);
-  });
-});
-
 describe('places still to explore together (v15 section 1)', () => {
   it('one phrase, singular and plural', () => {
     expect(copy.toExploreCount(1)).toBe('place still to explore together');
     expect(copy.toExploreCount(11)).toBe('places still to explore together');
     expect(copy.listSubtitle(11)).toBe('11 places still to explore together');
+    expect(copy.oneOf(11)).toBe('1 of 11 places still to explore together');
     expect(copy.soFarLine(1)).toBe('place between us. Let’s find out what it means to us.');
   });
   it('no other words for places on our list', () => {

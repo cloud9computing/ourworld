@@ -38,6 +38,8 @@ export type ExploreEntry = {
   ask: string;
   /** A dream both partners named: drawn a little larger on the explore globe, and double weight in Spin (v6). */
   bothDream: boolean;
+  /** For a ◉ place: the partner who has been there (v16: "Tara's to show Ravi"). */
+  been?: string;
 };
 
 const near = (a: { id: number; lat: number; lon: number }, b: { id: number; lat: number; lon: number }) =>
@@ -68,7 +70,7 @@ export function alreadyShared(place: City, other: Person, questions: BankQuestio
 }
 
 type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean;
-  questionId?: number; ask: string; bothDream: boolean };
+  questionId?: number; ask: string; bothDream: boolean; been?: string };
 
 export type StateArgs = { tier: Tier; questions: number[]; a: Person; b: Person; been: Record<string, boolean>; went: number[] };
 
@@ -91,6 +93,7 @@ function sources(args: StateArgs): Source[] {
       const origin = weVoice(originText(q, owner.name, other.name));
       const ownVisits = owner === a ? visA : visB, otherVisits = owner === a ? visB : visA;
       let state: PlaceState;
+      let been1 = owner.name;
       if (q.kind === 'us' || q.kind === 'backTo') {
         state = justMet ? (nearAny(place, otherVisits) ? 'together' : 'one') : 'together';
       } else if (q.kind === 'past') {
@@ -105,6 +108,7 @@ function sources(args: StateArgs): Source[] {
         // a dream (○), unless one or both of you have been there
         const mine = nearAny(place, ownVisits), theirs = nearAny(place, otherVisits);
         state = mine && theirs ? 'together' : mine || theirs ? 'one' : 'neither';
+        if (!mine && theirs) been1 = other.name;
       }
       if (went.has(place.id)) state = 'together';
       const dream = q.kind === 'dream';
@@ -115,6 +119,7 @@ function sources(args: StateArgs): Source[] {
         posterOrigin: sharedDream ? 'where we both want to go' : origin,
         group: sharedDream && state === 'neither' ? 1 : state === 'one' ? 2 : 3,
         questionId: q.id, ask: sharedDream ? 'each other' : owner.name, bothDream: sharedDream,
+        been: state === 'one' ? been1 : undefined,
       });
     }
   });
@@ -126,7 +131,7 @@ function sources(args: StateArgs): Source[] {
       let state: PlaceState = justMet ? (nearAny(place, namedBy(other, qs)) ? 'together' : 'one') : 'together';
       if (went.has(place.id)) state = 'together';
       const origin = `a place ${owner.name} loves`;
-      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2, ask: owner.name, bothDream: false });
+      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2, ask: owner.name, bothDream: false, been: owner.name });
     }
   }
   return out;
@@ -168,7 +173,7 @@ export function exploreList(args: StateArgs): ExploreEntry[] {
     .sort((x, y) => x.group - y.group || x.order - y.order)
     .map(m => ({
       place: m.place, state: m.state as 'one' | 'neither', origin: m.origin, posterOrigin: m.posterOrigin, group: m.group,
-      questionId: m.questionId, ask: m.ask, bothDream: m.bothDream,
+      questionId: m.questionId, ask: m.ask, bothDream: m.bothDream, been: m.been,
       went: m.members.some(p => went.has(p.id)),
     }));
 }

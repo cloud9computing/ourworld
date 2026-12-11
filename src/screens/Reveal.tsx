@@ -203,7 +203,7 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
       <div className="reveal-nav">
         <button className="link dim" onClick={back}>Back</button>
         {/* Next appears only once the screen needs nothing more (v11); the opening has its own button */}
-        <button className="link strong" style={{ visibility: ready && n > 0 ? 'visible' : 'hidden' }} disabled={!ready || n === 0} onClick={next}>{n === steps.length - 1 ? 'See our world →' : 'Next →'}</button>
+        <button className="link strong" style={{ visibility: ready && n > 0 ? 'visible' : 'hidden' }} disabled={!ready || n === 0} onClick={next}>{n === steps.length - 1 ? 'See Our World →' : 'Next →'}</button>
       </div>
       {n > 0 && <Tray finals={finals} paint={paint} chips={change.chips} focus={change.focus} coloured={colouredCount(paint, finals)} land={land} />}
     </main>
