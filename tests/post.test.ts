@@ -2,63 +2,64 @@
 import { describe, expect, it } from 'vitest';
 import data from '../data/cities.json';
 import land from '../data/land.json';
-import { buildIndex, type City } from '../src/lib/places/index';
+import { buildIndex } from '../src/lib/places/index';
 import { postHighlight, placeName, statsParts } from '../src/lib/post/content';
 import { postTextLayout, postTextSvg, statsLines } from '../src/lib/post/text';
 import { LOOP_S, POST_LAYOUT, postScene, postView, type PostMarker } from '../src/lib/post/scene';
-import type { ExploreEntry } from '../src/lib/explore';
 import { distanceKm } from '../src/lib/shape/geo';
 
 const index = buildIndex(data as never);
 const c = (n: string) => { const x = index.search(n, 1)[0]; if (!x) throw new Error(n); return x; };
-const E = (place: City, bothDream = false, went = false): ExploreEntry =>
-  ({ place, state: bothDream ? 'neither' : 'one', origin: 'x', posterOrigin: 'x', group: bothDream ? 1 : 2, went, ask: 'Ravi', bothDream });
 const amb = index.isAmbiguous;
 
-describe('the stats line (v14 section 2)', () => {
-  it('reads together · to show each other · someday, in that order', () => {
-    expect(statsParts({ together: 18, one: 5, neither: 4 })).toEqual(['18 places together', '5 to show each other', '4 for someday']);
+describe('the stats line (v16 section 6)', () => {
+  const texts = (c: Parameters<typeof statsParts>[0]) => statsParts(c).map(p => p.text);
+  it('reads ✦ together ◉ to show each other ○ someday, in that order, each after its marker', () => {
+    expect(statsParts({ together: 16, one: 7, neither: 5 })).toEqual([
+      { state: 'together', text: '16 together' }, { state: 'one', text: '7 to show each other' }, { state: 'neither', text: '5 someday' }]);
   });
   it('leaves out zero counts, and says "1 place together"', () => {
-    expect(statsParts({ together: 18, one: 0, neither: 4 })).toEqual(['18 places together', '4 for someday']);
-    expect(statsParts({ together: 1, one: 1, neither: 1 })).toEqual(['1 place together', '1 to show each other', '1 for someday']);
+    expect(texts({ together: 18, one: 0, neither: 4 })).toEqual(['18 together', '4 someday']);
+    expect(texts({ together: 1, one: 1, neither: 1 })).toEqual(['1 place together', '1 to show each other', '1 someday']);
     expect(statsParts({ together: 0, one: 0, neither: 0 })).toEqual([]);
   });
-  it('wraps to two lines only at a " · "', () => {
+  it('wraps to two lines only between items', () => {
     const parts = statsParts({ together: 18, one: 5, neither: 4 });
-    expect(statsLines(parts, 30, 2000)).toEqual([parts]);
-    const two = statsLines(parts, 30, 600);
+    expect(statsLines(parts, 2000)).toEqual([parts]);
+    const two = statsLines(parts, 600);
     expect(two.length).toBe(2);
     expect(two.flat()).toEqual(parts);
   });
+  it('draws a marker before each count, and no " · " between them', () => {
+    const svg = postTextSvg({ format: 'story', names: ['A', 'B'], showNames: true, stats: statsParts({ together: 16, one: 7, neither: 5 }), link: 'x' });
+    const line = svg.slice(svg.indexOf('post-stats-line'));
+    expect(line.indexOf('<polygon')).toBeLessThan(line.indexOf('data-state="together"'));
+    expect([...line.matchAll(/data-state="(\w+)"/g)].map(m => m[1])).toEqual(['together', 'one', 'neither']);
+    expect(svg).not.toContain(' · </tspan>');
+  });
 });
 
-describe('the highlight line (v14 section 2)', () => {
-  const kyoto = c('Kyoto'), lisbon = c('Lisbon'), victoria = c('Victoria');
-  const o = (decision?: Parameters<typeof postHighlight>[1]['decision'], showPlace = true) => ({ decision, showPlace, isAmbiguous: amb });
-  it('after a decision: the next stop and how it was decided', () => {
-    expect(postHighlight([], o({ place: kyoto, how: 'same' }))!.line).toBe('Next stop: Kyoto · we both picked it');
-    expect(postHighlight([], o({ place: kyoto, how: 'chosen', by: 'Sam' }))!.line).toBe('Next stop: Kyoto · we chose it together');
-    expect(postHighlight([], o({ place: kyoto, how: 'globe', by: 'Sam' }))!.line).toBe('Next stop: Kyoto · the globe decided');
+describe('the highlight (v16 section 6)', () => {
+  const kyoto = c('Kyoto'), victoria = c('Victoria');
+  it('our next stop on two lines: the place, then picked by Our World', () => {
+    expect(postHighlight({ next: kyoto, showPlace: true, isAmbiguous: amb })).toEqual({ line: 'Next stop: Kyoto', sub: 'picked by Our World', place: kyoto });
   });
-  it('before: a dream we both named, or else the first place on our list; nothing left: no line', () => {
-    expect(postHighlight([E(lisbon), E(kyoto, true)], o())!.line).toBe('We both dream of Kyoto');
-    expect(postHighlight([E(lisbon), E(kyoto)], o())!.line).toBe('Next on our list: Lisbon');
-    expect(postHighlight([E(lisbon, false, true)], o())).toBeUndefined();
+  it('no next stop: no highlight', () => {
+    expect(postHighlight({ showPlace: true, isAmbiguous: amb })).toBeUndefined();
   });
   it('adds the country to an ambiguous name', () => {
     expect(placeName(victoria, amb)).toBe('Victoria, Canada');
     expect(placeName(kyoto, amb)).toBe('Kyoto');
-    expect(postHighlight([E(victoria, true)], o())!.line).toBe('We both dream of Victoria, Canada');
+    expect(postHighlight({ next: victoria, showPlace: true, isAmbiguous: amb })!.line).toBe('Next stop: Victoria, Canada');
   });
   it('names no place with place names off', () => {
-    expect(postHighlight([], o({ place: kyoto, how: 'same' }, false))!.line).toBe('Next stop: somewhere new');
-    expect(postHighlight([E(kyoto, true)], o(undefined, false))!.line).toBe('Somewhere we both dream of');
+    const h = postHighlight({ next: kyoto, showPlace: false, isAmbiguous: amb })!;
+    expect([h.line, h.sub]).toEqual(['Next stop: somewhere new', 'picked by Our World']);
   });
 });
 
 describe('the post’s text (v14 sections 1 and 7)', () => {
-  const base = { names: ['Ravi', 'Tara'] as [string, string], showNames: true, stats: statsParts({ together: 18, one: 5, neither: 4 }), highlight: 'Next stop: Marrakesh · we both picked it', link: 'https://ourworld.cloud9trt.workers.dev/s' };
+  const base = { names: ['Ravi', 'Tara'] as [string, string], showNames: true, stats: statsParts({ together: 18, one: 5, neither: 4 }), highlight: { line: 'Next stop: Marrakesh', sub: 'picked by Our World' }, link: 'https://ourworld.cloud9trt.workers.dev/s' };
   const attr = (tag: string, a: string) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1] ?? '';
   const texts = (svg: string) => [...svg.matchAll(/<text([^>]*)>(.*?)<\/text>/g)]
     .map(m => ({ cls: attr(m[1], 'class'), y: Number(attr(m[1], 'y')), size: Number(attr(m[1], 'font-size')), t: m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&') }));
@@ -71,9 +72,12 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
       expect(y('post-byline')).toBeLessThan(g.cy - g.r);
       expect(g.cy + g.r).toBeLessThan(y('post-stats'));
       expect(y('post-stats')).toBeLessThan(y('post-highlight'));
-      expect(y('post-highlight')).toBeLessThan(y('post-cta'));
+      expect(y('post-highlight')).toBeLessThan(y('post-highlight-sub'));
+      expect(y('post-highlight-sub')).toBeLessThan(y('post-cta'));
+      expect(svg.indexOf('post-heart')).toBeLessThan(svg.indexOf('post-highlight'));
       expect(y('post-cta')).toBeLessThan(y('post-link'));
-      expect(t.find(x => x.cls === 'post-headline')!.t).toBe('This is our world');
+      expect(t.find(x => x.cls === 'post-headline')!.t).toBe('This is Our World');
+      expect(t.find(x => x.cls === 'post-highlight-sub')!.t).toBe('picked by Our World');
       expect(t.find(x => x.cls === 'post-cta')!.t).toBe('Make yours · a 10-minute game for two');
       expect(t.find(x => x.cls === 'post-link')!.t).toBe('ourworld.cloud9trt.workers.dev');
       // no text smaller than 22 px
@@ -96,8 +100,8 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
     expect(postTextSvg({ ...base, format: 'story', stats: [] })).not.toContain('post-stats');
   });
   it('moves the highlight below a stats line that wraps', () => {
-    const one = postTextLayout({ ...base, format: 'feed', stats: ['1 place together'] });
-    const wide = postTextLayout({ ...base, format: 'feed', stats: ['188 places together', '155 to show each other', '144 for someday', '199 more somewhere'] });
+    const one = postTextLayout({ ...base, format: 'feed', stats: statsParts({ together: 1, one: 0, neither: 0 }) });
+    const wide = postTextLayout({ ...base, format: 'feed', stats: [...statsParts({ together: 188888, one: 155555, neither: 144444 }), { state: 'neither', text: '199 more somewhere else entirely' }] });
     expect(wide.lines.length).toBe(2);
     expect(wide.highlightY).toBeGreaterThan(one.highlightY);
   });
@@ -110,7 +114,7 @@ describe('the globe (v14 section 3)', () => {
   const g = POST_LAYOUT.story.globe;
   const kyoto = markers.find(m => m.state === 'neither')!;
   const view = postView(markers, kyoto);
-  const scene = (t: number) => postScene({ markers, view, globe: g, focusId: kyoto.id, label: 'KYOTO' }, t);
+  const scene = (t: number) => postScene({ markers, view, globe: g, focusId: kyoto.id, label: 'Kyoto' }, t);
   it('loops seamlessly: the last moment returns exactly to the first frame', () => {
     const a = scene(0), b = scene(LOOP_S);
     expect(b.items.map(i => [i.id, i.x.toFixed(3), i.y.toFixed(3)])).toEqual(a.items.map(i => [i.id, i.x.toFixed(3), i.y.toFixed(3)]));
@@ -122,13 +126,14 @@ describe('the globe (v14 section 3)', () => {
     for (const i of s.items) expect(Math.hypot(i.x - g.cx, i.y - g.cy)).toBeLessThan(g.r);
     expect(s.items.find(i => i.focus)).toBeDefined();
   });
-  it('labels exactly one place, the highlight place, clear of every other marker', () => {
+  it('labels exactly one place, our next stop, in a pill beside the heart and clear of every other marker', () => {
     const s = scene(0);
-    expect(s.label?.text).toBe('KYOTO');
-    const f = s.items.find(i => i.focus)!;
-    expect(Math.hypot(s.label!.lead[0] - f.x, s.label!.lead[1] - f.y)).toBeLessThan(20);
-    const w = 'KYOTO'.length * 24 * 0.72, x0 = s.label!.anchor === 'start' ? s.label!.x : s.label!.x - w;
-    for (const i of s.items) if (!i.focus) expect(i.x > x0 - 4 && i.x < x0 + w + 4 && i.y > s.label!.y - 24 && i.y < s.label!.y + 6, `${i.id}`).toBe(false);
+    expect(s.label?.text).toBe('Kyoto');
+    const f = s.items.find(i => i.focus)!, b = s.label!.box;
+    const cx = b.x0 + b.w / 2, cy = b.y0 + b.h / 2;
+    expect(Math.hypot(cx - f.x, cy - f.y)).toBeLessThan(160);
+    expect(f.x > b.x0 && f.x < b.x0 + b.w && f.y > b.y0 && f.y < b.y0 + b.h).toBe(false);
+    for (const i of s.items) if (!i.focus) expect(i.x > b.x0 - 4 && i.x < b.x0 + b.w + 4 && i.y > b.y0 - 4 && i.y < b.y0 + b.h + 4, `${i.id}`).toBe(false);
   });
   it('halves the glow of dense clusters of stars, so they read as separate stars', () => {
     const s = postScene({ markers, view: { ...view, zoom: 1 }, globe: { cx: 540, cy: 842, r: 120 } }, 0);

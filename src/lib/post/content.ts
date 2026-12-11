@@ -1,20 +1,19 @@
-// Speclet v14: what the shared post says, for friends who have never played. Pure: no drawing here.
+// Speclet v14, v16: what the shared post says, for friends who have never played. Pure: no drawing here.
 import { copy } from '../../data/copy';
 import type { City } from '../places/index';
-import type { ExploreEntry } from '../explore';
-import type { Decision } from '../picks';
 
 export type Counts = { together: number; one: number; neither: number };
+export type StatPart = { state: keyof Counts; text: string };
 
 /**
- * "18 places together · 5 to show each other · 4 for someday": always in this order, leaving out any count of 0
- * ("1 place together" for one). All three 0: no line (an empty array).
+ * "✦ 16 together ◉ 7 to show each other ○ 5 someday": always in this order, each count after its marker (drawn as
+ * on the globe), leaving out any count of 0 ("1 place together" for one). All three 0: no line (an empty array).
  */
-export function statsParts(c: Counts): string[] {
-  const parts: string[] = [];
-  if (c.together) parts.push(copy.postTogether(c.together));
-  if (c.one) parts.push(copy.postToShow(c.one));
-  if (c.neither) parts.push(copy.postSomeday(c.neither));
+export function statsParts(c: Counts): StatPart[] {
+  const parts: StatPart[] = [];
+  if (c.together) parts.push({ state: 'together', text: copy.postTogether(c.together) });
+  if (c.one) parts.push({ state: 'one', text: copy.postToShow(c.one) });
+  if (c.neither) parts.push({ state: 'neither', text: copy.postSomeday(c.neither) });
   return parts;
 }
 
@@ -24,23 +23,11 @@ export function placeName(c: City, isAmbiguous: (c: City) => boolean): string {
 }
 
 /**
- * The highlight line, and the one place it names (the only label on the globe). After a decision, the next stop
- * and how it was decided; before one, a dream we both named, or else the first place on our list. Nothing left:
- * no line. Place names hidden: a line that names no place (the place's marker still glows; it just has no label).
+ * The highlight (v16 section 6), on two lines: the heart and "Next stop: Edinburgh", then "picked by Our World".
+ * No next stop: no highlight. Place names hidden: "Next stop: somewhere new" (the heart still marks the place).
  */
-export function postHighlight(entries: ExploreEntry[], o: { decision?: Decision; showPlace: boolean; isAmbiguous: (c: City) => boolean }):
-  { line: string; place: City } | undefined {
-  const name = (c: City) => placeName(c, o.isAmbiguous);
-  if (o.decision) {
-    const p = o.decision.place;
-    const line = !o.showPlace ? copy.nextStopSomewhere
-      : o.decision.how === 'same' ? copy.postNextSame(name(p)) : o.decision.how === 'globe' ? copy.postNextGlobe(name(p))
-        : o.decision.how === 'spin' ? copy.postNextSpin(name(p)) : copy.postNextChosen(name(p));
-    return { line, place: p };
-  }
-  const open = entries.filter(e => !e.went);
-  if (!open.length) return undefined;
-  const dream = open.find(e => e.bothDream);
-  if (dream) return { line: o.showPlace ? copy.postDream(name(dream.place)) : copy.postDreamHidden, place: dream.place };
-  return { line: o.showPlace ? copy.postNextOnList(name(open[0].place)) : copy.postListHidden, place: open[0].place };
+export function postHighlight(o: { next?: City; showPlace: boolean; isAmbiguous: (c: City) => boolean }):
+  { line: string; sub: string; place: City } | undefined {
+  if (!o.next) return undefined;
+  return { line: o.showPlace ? copy.postNext(placeName(o.next, o.isAmbiguous)) : copy.nextStopSomewhere, sub: copy.byOurWorld, place: o.next };
 }
