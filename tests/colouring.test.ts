@@ -129,41 +129,30 @@ describe('Spin the globe (v15 section 6)', () => {
   });
 });
 
-describe('the story pack (v15 section 7)', () => {
-  const cardsFor = (hearts: string[] = [], decision?: { place: typeof kyoto; how: 'spin' }) =>
-    storyCards({ steps, a: ravi, b: tara, been, hearts, decision, decidedLine: undefined });
-  it('our world, a match, a discovery and the mirror; the next stop only after a decision', () => {
-    expect(cardsFor().map(c => c.kind)).toEqual(['world', 'match', 'discovery', 'mirror']);
-    expect(cardsFor([], { place: kyoto, how: 'spin' }).map(c => c.kind)).toEqual(['world', 'match', 'discovery', 'mirror', 'next']);
+describe('Share more: the pictures beside our world’s video', () => {
+  const cardsFor = (hearts: string[] = []) => storyCards({ steps, a: ravi, b: tara, hearts });
+  it('a match and our happiest; no next stop (it’s on the video)', () => {
+    expect(cardsFor().map(c => c.kind)).toEqual(['match', 'mirror']);
   });
-  it('the personal cards start switched off', () => {
-    const on = Object.fromEntries(cardsFor([], { place: kyoto, how: 'spin' }).map(c => [c.kind, c.on]));
-    expect(on).toEqual({ world: true, match: true, discovery: false, mirror: false, next: true });
+  it('the match is the first card where we both said the same place', () => {
+    expect(cardsFor()[0].content.places[0].place.name).toBe('Rome');
   });
-  it('a match is the first card where we both said the same place', () => {
-    const m = cardsFor().find(c => c.kind === 'match')!;
-    expect(m.content!.places[0].place.name).toBe('Rome');
+  it('our happiest shows both answers, each labelled by who it’s about (as on the reveal card)', () => {
+    const m = cardsFor()[1].content;
+    expect(m.title).toBe('Where we saw each other happiest');
+    expect(m.places.map(p => p.label)).toEqual(['Tara, happiest in', 'Ravi, happiest in']);
   });
-  it('the discovery is the most surprising "New to …", unless we kept a card with a heart', () => {
-    const d = cardsFor().find(c => c.kind === 'discovery')!;
-    expect(d.content!.line).toMatch(/^New to /);
-    const pastKey = stepKey(steps.find(s => s.kind === 'past' && s.owner === ravi && s.q.id === q[1])!); // Vienna, been together
-    const kept = cardsFor([pastKey]).find(c => c.kind === 'discovery')!;
-    expect(kept.key).toBe(pastKey);
-    expect(kept.content!.places[0].place.name).toBe('Vienna');
-    // a hearted match is the discovery too; the match card moves on to the next match
-    const matchKey = cardsFor().find(c => c.kind === 'match')!.key!;
-    const both = cardsFor([matchKey]);
-    expect(both.find(c => c.kind === 'discovery')!.key).toBe(matchKey);
-    expect(both.find(c => c.kind === 'match')?.key).not.toBe(matchKey);
+  it('a match we kept with a heart comes first', () => {
+    const matches = steps.filter(s => s.kind === 'pair' && ravi.answers[s.q.id] && tara.answers[s.q.id]?.id === ravi.answers[s.q.id]!.id);
+    const later = matches[matches.length - 1];
+    expect(cardsFor([stepKey(later)])[0].key).toBe(stepKey(later));
   });
-  it('a card that suits nothing is left out', () => {
-    const lonely = storyCards({ steps: steps.filter(s => s.kind === 'intro' || s.kind === 'more'), a: ravi, b: tara, been, hearts: [] });
-    expect(lonely.map(c => c.kind)).toEqual(['world']);
+  it('nothing to show: left out', () => {
+    expect(storyCards({ steps: steps.filter(s => s.kind === 'intro'), a: ravi, b: tara, hearts: [] })).toEqual([]);
   });
   it('draws each card at 1080×1920, with its words escaped', () => {
-    const m = cardsFor().find(c => c.kind === 'match')!;
-    const svg = storySvg(m.content!, { names: ['R&D', 'Tara'], link: 'https://ourworld.example/s' });
+    const m = cardsFor()[0];
+    const svg = storySvg(m.content, { names: ['R&D', 'Tara'], link: 'https://ourworld.example/s' });
     expect(svg).toContain('width="1080" height="1920"');
     expect(svg).toContain('R&amp;D');
     expect(svg).toContain('ourworld.example');
