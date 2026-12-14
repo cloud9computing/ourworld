@@ -438,7 +438,7 @@ button.outline:active { border-color: var(--pink); }
 .ending:not(.done) { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .ending .fade-on, .w-next-swap > * { transition: none; } }
 @media (max-height: 700px) {
-  .ending .w-stage { max-height: 40vh; }
+  .ending .w-hero .w-number { font-size: 52px; }
   .w-next-name { font-size: 28px; }
 }
 .w-legend-item { display: inline-flex; align-items: center; gap: 4px; }
@@ -447,3 +447,9 @@ button.outline:active { border-color: var(--pink); }
 .ending .w-legend-item { gap: 2px; }
 .ending .w-filter { padding: 6px 2px 5px; gap: 4px; }
 @media (max-width: 360px) { .ending .w-legend { flex-wrap: wrap; white-space: normal; } }
+/* the ending fits one phone screen: the globe takes whatever height is left (square at most), so Share Our World
+   never covers the next stop; it's only pinned over the page on very short screens */
+.ending .w-stage { flex: 1 1 0; aspect-ratio: auto; width: 100%; min-height: 180px; max-height: min(100vw, 480px); }
+.ending .w-globe .globe-wrap { min-height: 0; }
+.ending > :not(.w-stage) { flex: none; }
+.ending .w-next-swap { min-height: 64px; }
