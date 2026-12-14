@@ -66,25 +66,24 @@ export function postTextLayout(o: PostText) {
   const headlineY = L.top + L.headlineSize * 0.8;
   const bylineY = headlineY + L.bylineSize * 1.3;
   const globeBottom = L.globe.cy + L.globe.r;
-  // from the bottom: the signature ends at the bottom of the safe area
+  // from the bottom: the link alone ends at the bottom of the safe area
   const linkY = L.bottom - L.linkSize * 0.25;
-  const signatureY = linkY - L.linkSize * 1.15 - 8;
-  const signatureTop = signatureY - L.signatureSize * 0.8;
+  const linkTop = linkY - L.linkSize * 0.8;
   // in between: the stats line and the highlight, with the room left over shared out evenly
   const statsH = lines.length ? lines.length * statsSize * 1.35 : 0;
   const hlH = o.highlight ? L.highlightGap + L.lineSize * 1.05 + L.subSize * 1.25 : 0;
-  const spare = Math.max(0, signatureTop - globeBottom - L.statsGap - statsH - hlH - 24);
+  const spare = Math.max(0, linkTop - globeBottom - L.statsGap - statsH - hlH - 24);
   const statsTop = globeBottom + L.statsGap + spare / 2;
   const statsY = lines.map((_, i) => statsTop + statsSize * 0.8 + i * statsSize * 1.35);
   const groupTop = statsTop + statsH;
   const highlightY = groupTop + (lines.length ? L.highlightGap : 0) + L.lineSize * 0.8;
   const subY = highlightY + L.subSize * 1.25;
-  return { L, lines, statsSize, statsY, headlineY, bylineY, highlightY, subY, signatureY, linkY };
+  return { L, lines, statsSize, statsY, headlineY, bylineY, highlightY, subY, linkY };
 }
 
 export function postTextSvg(o: PostText): string {
   const { w: W, h: H } = POST_SIZE[o.format];
-  const { L, lines, statsSize, statsY, headlineY, bylineY, highlightY, subY, signatureY, linkY } = postTextLayout(o);
+  const { L, lines, statsSize, statsY, headlineY, bylineY, highlightY, subY, linkY } = postTextLayout(o);
   const m = o.measure ?? estimate;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
   if (o.fontCss) s += `<style>${o.fontCss}</style>`;
@@ -132,8 +131,7 @@ export function postTextSvg(o: PostText): string {
     s += `<text x="${(x0 + hr * 2 + gap).toFixed(1)}" y="${highlightY.toFixed(1)}" font-family="Instrument Serif, serif" font-style="italic" font-size="${size}" fill="${LOOK.pink}" class="post-highlight">${esc(o.highlight.line)}</text>`;
     s += serif(Math.round(subY), esc(o.highlight.sub), fit(o.highlight.sub, L.subSize, 28), LOOK.cream, 'fill-opacity=".85" class="post-highlight-sub"');
   }
-  // 6. the signature: Our World, and the link under it, quiet, at the bottom of the safe area
-  s += serif(Math.round(signatureY), esc(copy.signature), L.signatureSize, LOOK.cream, 'fill-opacity=".8" class="post-signature"');
+  // 6. the link, quiet, at the bottom of the safe area (no "Our World" above it: more room to breathe)
   const host = o.link.replace(/^https?:\/\//, '').replace(/\/s?$/, '').replace(/\/$/, '');
   s += `<text class="post-link" x="${W / 2}" y="${Math.round(linkY)}" text-anchor="middle" font-family="Space Mono, monospace" font-size="${L.linkSize}" letter-spacing="1" fill="${LOOK.pink}" fill-opacity=".85">${esc(host)}</text>`;
   return s + `</svg>`;

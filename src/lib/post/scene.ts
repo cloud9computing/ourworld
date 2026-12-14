@@ -11,14 +11,14 @@ export const LOOP_S = 8, FPS = 30, PULSE_S = 2;
 
 /**
  * Where everything sits (v17 section 4). Story: the content fills Instagram's safe area, y = 250 to 1670, the title
- * starting at its top and the signature ending at its bottom; the globe is about 76% of the width (820 px). Post:
+ * starting at its top and the link ending at its bottom; the globe is about 76% of the width (820 px). Post:
  * margins of 60 px. Text sizes in px at 1080 wide.
  */
 export const POST_LAYOUT = {
   story: { top: 250, bottom: 1670, headlineSize: 100, bylineSize: 47, globe: { cx: 540, cy: 872, r: 410 }, statsSize: 35, statsGap: 22,
-    lineSize: 66, subSize: 47, highlightGap: 30, signatureSize: 39, linkSize: 30 },
+    lineSize: 66, subSize: 47, highlightGap: 30, linkSize: 30 },
   feed: { top: 60, bottom: 1290, headlineSize: 80, bylineSize: 40, globe: { cx: 540, cy: 508, r: 290 }, statsSize: 30, statsGap: 20,
-    lineSize: 52, subSize: 38, highlightGap: 22, signatureSize: 32, linkSize: 26 },
+    lineSize: 52, subSize: 38, highlightGap: 22, linkSize: 26 },
 } as const;
 
 export type PostMarker = { id: number; lat: number; lon: number; state: 'together' | 'one' | 'neither' };

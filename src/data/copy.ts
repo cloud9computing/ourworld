@@ -133,7 +133,6 @@ export const copy = {
   postOnSomeday: (who: string) => `on ${who}’s someday list`,
   postShowingHidden: 'one of us is showing the other',
   postSomedayHidden: 'on one of our someday lists',
-  signature: 'Our World',
   captionNext: (place: string, origin: string, url: string) => `This is our world 💖 Next stop: ${place}, ${origin}.\nMake yours: ${url}`,
   captionPlain: (url: string) => `This is our world 💖 Make yours: ${url}`,
   copyLink: 'Copy link',

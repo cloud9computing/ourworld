@@ -132,29 +132,17 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // the one label, a pill beside the heart, clear of every other marker
-  const pill = (x0: number, y0: number, w: number, h: number, text: string, alpha: number, heart = false) => {
-    ctx.globalAlpha = alpha;
+  // the one label, a pill beside the heart, clear of every other marker. It shows only while the heart is in view:
+  // round the back, no label anywhere (it comes back with the heart as the globe turns)
+  if (sc.label) {
+    const { x0, y0, w, h } = sc.label.box;
+    ctx.globalAlpha = Math.min(1, (sc.heartShown - 0.5) * 4);
     ctx.fillStyle = 'rgba(11,10,18,.9)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, h / 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,46,126,.75)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.font = `600 ${LABEL_SIZE}px "Post Sans", Inter, sans-serif`;
-    ctx.fillStyle = LOOK.cream; ctx.textBaseline = 'middle';
-    if (heart) {
-      // the fixed note: a small heart, then the name
-      const hr = LABEL_SIZE * 0.36, tw = ctx.measureText(text).width, x = x0 + (w - (hr * 2 + 10 + tw)) / 2;
-      ctx.globalAlpha = alpha; drawHeart(ctx, x + hr, y0 + h / 2 + 1, hr, 0, { still: true, alpha, sparkle: false });
-      ctx.globalAlpha = alpha; ctx.fillStyle = LOOK.cream; ctx.textAlign = 'left'; ctx.fillText(text, x + hr * 2 + 10, y0 + h / 2 + 1);
-    } else { ctx.textAlign = 'center'; ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 1); }
+    ctx.fillStyle = LOOK.cream; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillText(sc.label.text, x0 + w / 2, y0 + h / 2 + 1);
     ctx.globalAlpha = 1;
-  };
-  if (sc.label) pill(sc.label.box.x0, sc.label.box.y0, sc.label.box.w, sc.label.box.h, sc.label.text, Math.min(1, (sc.heartShown - 0.5) * 4));
-  // while the heart is round the back: a fixed "♥ place" note beside the globe, fading the other way
-  // (a crossfade with the label at the same moment, so the two never show together)
-  const note = Math.min(1, Math.max(0, (0.5 - sc.heartShown) * 4));
-  if (A.label && note > 0) {
-    ctx.font = `600 ${LABEL_SIZE}px "Post Sans", Inter, sans-serif`;
-    const w = ctx.measureText(A.label).width + LABEL_SIZE * 0.72 + 10 + 40, h = LABEL_SIZE + 22;
-    pill(Math.min(W - 40 - w, g.cx + g.r * 0.62), g.cy - g.r - h / 2 + 30 * k, w, h, A.label, note, true);
   }
 }
 
