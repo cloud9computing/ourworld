@@ -35,9 +35,9 @@ export type GlobeHandle = {
   /** Skip straight to the settled view, every marker lit. */
   settle: () => void;
   /** v16: about 1.5 turns, easing in and out, landing with this place facing us a little above the middle. */
-  land: (id: number, ms: number) => Promise<void>;
+  land: (to: LandingView, ms: number) => Promise<void>;
   /** v16: straight to the landed view (a tap skips the ending; coming back from Our list). */
-  face: (id: number) => void;
+  face: (to: LandingView) => void;
   /** Turn and zoom in until this place is centred (v13: the globe behind a result card). */
   focus: (id: number, ms?: number, zoom?: number) => Promise<void>;
 };
@@ -46,8 +46,8 @@ const D = Math.PI / 180;
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // land dot colours per brightness band as 32-bit pixels (little-endian RGBA, not premultiplied): cream at 6–27%
 const BAND_PIXEL = new Uint32Array([0, 1, 2, 3].map(bi => ((Math.round((0.06 + bi * 0.07) * 255) << 24) | (232 << 16) | (240 << 8) | 244) >>> 0));
-/** v16: the globe lands with our next stop a little above the middle. */
-const LAND_BELOW = 12 * D;
+/** v17: the landing frame (radians, with its zoom): see landingView. */
+type LandingView = { lat: number; lon: number; zoom: number };
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -71,7 +71,9 @@ export const Globe = forwardRef<GlobeHandle, {
   wave?: number;
   /** v16: our next stop, drawn as the heart with its sparkle and a name label; `at` is when it landed (one heartbeat). */
   heart?: { id: number; label: string; at: number };
-}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only, dropIn = false, mini = 1, wave, heart }, ref) {
+  /** v17: no dragging (the ending's landing can't be pushed off course by a touch). */
+  locked?: boolean;
+}>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only, dropIn = false, mini = 1, wave, heart, locked = false }, ref) {
   const born = useRef(performance.now());
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
@@ -81,8 +83,8 @@ export const Globe = forwardRef<GlobeHandle, {
   const placed = useRef(new Map<number, { x: number; y: number }>());
   // during the opening tour, only markers already lit are drawn
   const lit = useRef<Set<number> | null>(intro === 'tour' ? new Set() : null);
-  const props = useRef({ pins, selected, onPick, onTapEmpty, only, wave, heart });
-  props.current = { pins, selected, onPick, onTapEmpty, only, wave, heart };
+  const props = useRef({ pins, selected, onPick, onTapEmpty, only, wave, heart, locked });
+  props.current = { pins, selected, onPick, onTapEmpty, only, wave, heart, locked };
   // the wave's order: each pin's moment, from its longitude relative to where the globe faces when the wave starts
   const waveAt = useRef<{ start: number; at: Map<number, number> } | null>(null);
 
@@ -244,7 +246,7 @@ export const Globe = forwardRef<GlobeHandle, {
         ctx.strokeStyle = LOOK.pink; ctx.lineWidth = (pin.big ? 2.4 : 2) * Math.max(mini, 0.6);
         ctx.beginPath(); ctx.arc(px, py, base * s, 0, Math.PI * 2); ctx.stroke();
         // v7 state marker: ◉ (one of you has been) carries a white centre dot, ○ (a dream) stays hollow
-        if (stateOf(pin) === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6 * Math.max(mini, 0.6), 0, Math.PI * 2); ctx.fill(); }
+        if (stateOf(pin) === 'one') { ctx.globalAlpha = v.opacity * (0.8 + 0.2 * d); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 2.6 * Math.max(mini, 0.6), 0, Math.PI * 2); ctx.fill(); }
         if (pin.id === sel) { ctx.globalAlpha = v.opacity * 0.25; ctx.fillStyle = LOOK.pink; ctx.beginPath(); ctx.arc(px, py, base * 2.2, 0, Math.PI * 2); ctx.fill(); }
         v.opacity = op0;
       }
@@ -256,14 +258,17 @@ export const Globe = forwardRef<GlobeHandle, {
         ctx.font = '600 12px Inter, system-ui, sans-serif';
         const tw = ctx.measureText(hz.label).width, pw = tw + 20, ph = 24, gap = r * 2.6;
         const others = [...placed.current].filter(([id]) => id !== hz.id).map(([, q]) => q);
-        const spots = [
-          { x: heartAt.x + gap, y: heartAt.y - ph / 2 }, { x: heartAt.x - gap - pw, y: heartAt.y - ph / 2 },
-          { x: heartAt.x - pw / 2, y: heartAt.y - gap - ph }, { x: heartAt.x - pw / 2, y: heartAt.y + gap },
-          { x: heartAt.x + gap, y: heartAt.y - ph - 6 }, { x: heartAt.x - gap - pw, y: heartAt.y + 6 },
-        ];
-        const fits = (b: { x: number; y: number }) => b.x >= 4 && b.y >= 4 && b.x + pw <= w - 4 && b.y + ph <= h - 4
-          && !others.some(q => q.x > b.x - 9 && q.x < b.x + pw + 9 && q.y > b.y - 9 && q.y < b.y + ph + 9);
-        const b = spots.find(fits) ?? spots.find(sp => sp.x >= 4 && sp.x + pw <= w - 4) ?? spots[0];
+        // v17: beside the heart on the side towards the globe's middle, never past the globe's edge
+        const right = { x: heartAt.x + gap, y: heartAt.y - ph / 2 }, left = { x: heartAt.x - gap - pw, y: heartAt.y - ph / 2 };
+        const inward = heartAt.x > cx ? [left, right] : [right, left];
+        const vert = heartAt.y > cy ? [{ x: heartAt.x - pw / 2, y: heartAt.y - gap - ph }, { x: heartAt.x - pw / 2, y: heartAt.y + gap }]
+          : [{ x: heartAt.x - pw / 2, y: heartAt.y + gap }, { x: heartAt.x - pw / 2, y: heartAt.y - gap - ph }];
+        const spots = [...inward, ...vert, { ...inward[0], y: inward[0].y - ph / 2 - 6 }, { ...inward[0], y: inward[0].y + ph / 2 + 6 }];
+        const edge = Math.min(R, Math.min(w, h) / 2) - 3;
+        const inside = (b: { x: number; y: number }) => [[b.x, b.y], [b.x + pw, b.y], [b.x, b.y + ph], [b.x + pw, b.y + ph]]
+          .every(([px, py]) => Math.hypot(px - cx, py - cy) <= edge && px >= 2 && px <= w - 2 && py >= 2 && py <= h - 2);
+        const clear = (b: { x: number; y: number }) => !others.some(q => q.x > b.x - 9 && q.x < b.x + pw + 9 && q.y > b.y - 9 && q.y < b.y + ph + 9);
+        const b = spots.find(sp => inside(sp) && clear(sp)) ?? spots.find(inside) ?? inward[0];
         ctx.globalAlpha = v.opacity * 0.92; ctx.fillStyle = '#0b0a12';
         ctx.beginPath(); ctx.roundRect(b.x, b.y, pw, ph, ph / 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,46,126,.7)'; ctx.lineWidth = 1; ctx.stroke();
@@ -316,6 +321,7 @@ export const Globe = forwardRef<GlobeHandle, {
     const pointers = new Map<number, { x: number; y: number }>();
     let start: { x: number; y: number; t: number } | null = null, moved = false, pinch0 = 0, zoom0 = 1, lastMove = 0;
     const down = (e: PointerEvent) => {
+      if (props.current.locked) return;
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const v = view.current; v.idle = false; v.vLon = 0; v.vLat = 0; anim.current = null;
@@ -395,17 +401,22 @@ export const Globe = forwardRef<GlobeHandle, {
         }
         await turnTo(id, ms, ms < 3000 ? -2 : -3, easeOut);
       },
-      land: async (id, ms) => {
-        const v = view.current, pin = props.current.pins.find(p => p.id === id);
-        if (!pin) return;
+      land: (to, ms) => new Promise<void>(resolve => {
         // a turn and a half, give or take: the shortest way round plus one or two whole turns (1 to 2 turns in all)
-        let s0 = pin.lon * D - v.lon;
+        const v = view.current; v.idle = false; v.vLon = 0; v.vLat = 0;
+        let s0 = to.lon - v.lon;
         while (s0 > Math.PI) s0 -= 2 * Math.PI;
         while (s0 < -Math.PI) s0 += 2 * Math.PI;
-        if (reduceMotion()) { await turnTo(id, 1, 0, x => x, LAND_BELOW); return; }
-        await turnTo(id, ms, s0 <= 0 ? -1 : -2, easeInOut, LAND_BELOW);
-      },
-      face: id => { anim.current = null; void turnTo(id, 1, 0, x => x, LAND_BELOW); },
+        if (reduceMotion()) { anim.current = null; v.lon = to.lon; v.lat = to.lat; v.zoom = to.zoom; resolve(); return; }
+        const from = { lat: v.lat, lon: v.lon, zoom: v.zoom }, toLon = v.lon + s0 + (s0 <= 0 ? -1 : -2) * 2 * Math.PI, t0 = performance.now();
+        anim.current = now => {
+          const t = Math.min(1, (now - t0) / ms), e = easeInOut(t);
+          v.lon = from.lon + (toLon - from.lon) * e; v.lat = from.lat + (to.lat - from.lat) * e; v.zoom = from.zoom + (to.zoom - from.zoom) * e;
+          if (t >= 1) resolve();
+          return t < 1;
+        };
+      }),
+      face: to => { const v = view.current; anim.current = null; v.idle = false; v.vLon = 0; v.vLat = 0; v.lon = to.lon; v.lat = to.lat; v.zoom = to.zoom; },
       burst: id => { bursts.current.push({ id, t0: performance.now() }); },
       tour: (ms, onLit) => new Promise<void>(resolve => {
         const v = view.current, goal = fitView(centre, props.current.pins);

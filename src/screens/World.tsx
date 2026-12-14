@@ -6,9 +6,11 @@ import type { City } from '../lib/places/index';
 import { markerSvg } from '../lib/shape/chart';
 import { heartSvg } from '../lib/shape/heart';
 import { Globe, WAVE_MS, type GlobeHandle } from '../components/Globe';
-import { ShareButton, useWorldShare } from '../components/Share';
+import { CopyLinkButton, ShareButton, useWorldShare } from '../components/Share';
 import type { PostOptions } from '../lib/post/render';
 import { stopOrigin } from '../lib/nextStop';
+import { landingView } from '../lib/shape/landing';
+import { distanceKm } from '../lib/shape/geo';
 import { placeName } from '../lib/post/content';
 
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -90,12 +92,24 @@ export function World({ names, states, next, together, round, land, centre, play
 
   const pins = useMemo(() => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, name: m.place.name, big: m.bothDream, state: m.state })), [states]);
   // the next stop's pin: its merged place (the entry's place, or the place it merged into)
-  const nextPin = useMemo(() => (next ? states.find(m => m.place.id === next.place.id || m.members.some(p => p.id === next.place.id))?.place.id : undefined), [states, next]);
+  // the next stop's pin: its merged place (the entry's place, or the place it merged into, or else the nearest), so
+  // it's always drawn as the heart (v17)
+  const nextPin = useMemo(() => {
+    if (!next || !states.length) return undefined;
+    const hit = states.find(m => m.place.id === next.place.id || m.members.some(p => p.id === next.place.id));
+    if (hit) return hit.place.id;
+    return [...states].sort((a, b) => distanceKm(a.place, next.place) - distanceKm(b.place, next.place))[0].place.id;
+  }, [states, next]);
+  // v17: where the globe lands: the heart well in view, with as much of the rest of our world as fits beside it
+  const landing = useMemo(() => {
+    const h = states.find(m => m.place.id === nextPin);
+    return h ? landingView(h.place, states.filter(m => m !== h).map(m => m.place)) : undefined;
+  }, [states, nextPin]);
 
   const finish = () => {
     timers.current.forEach(t => window.clearTimeout(t)); timers.current = [];
     setWave(undefined);
-    if (nextPin !== undefined) globe.current?.face(nextPin);
+    if (landing) globe.current?.face(landing);
     setPhase(FINAL);
     onPlayed();
   };
@@ -103,7 +117,7 @@ export function World({ names, states, next, together, round, land, centre, play
   // the ending plays by itself
   useEffect(() => {
     if (!animate) {
-      if (nextPin !== undefined) globe.current?.face(nextPin);
+      if (landing) globe.current?.face(landing);
       if (play) onPlayed();
       return;
     }
@@ -112,13 +126,18 @@ export function World({ names, states, next, together, round, land, centre, play
     at(ENDING.pins, () => setPhase(1));
     at(ENDING.hero, () => setPhase(2));
     at(ENDING.pick, () => {
-      if (nextPin === undefined) { setWave(undefined); setPhase(FINAL); onPlayed(); return; }
+      if (!landing) { setWave(undefined); setPhase(FINAL); onPlayed(); return; }
       setPhase(3);
-      void globe.current?.land(nextPin, ENDING.land - ENDING.pick).then(() => {
-        if (!live) return;
+      let landed = false;
+      const onLanded = () => {
+        if (!live || landed) return;
+        landed = true;
         setPhase(p => (p === FINAL ? p : 4)); setLandedAt(performance.now());
-        timers.current.push(window.setTimeout(() => { if (!live) return; setWave(undefined); setPhase(FINAL); onPlayed(); }, ENDING.done - ENDING.land));
-      });
+        at(ENDING.done - ENDING.land, () => { setWave(undefined); setPhase(FINAL); onPlayed(); });
+      };
+      void globe.current?.land(landing, ENDING.land - ENDING.pick).then(onLanded);
+      // should the landing not report back (a hidden tab, say), the ending carries on regardless
+      at(ENDING.land - ENDING.pick + 600, () => { if (!landed) { globe.current?.face(landing); onLanded(); } });
     });
     return () => { live = false; timers.current.forEach(t => window.clearTimeout(t)); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -151,7 +170,7 @@ export function World({ names, states, next, together, round, land, centre, play
       <div className="w-stage">
         <div className="w-globe">
           <Globe ref={globe} land={land} pins={pins} centre={centre} selected={done ? selected : undefined} only={done ? only : undefined} intro="still"
-            wave={wave} heart={heart}
+            wave={wave} heart={heart} locked={!done}
             onPick={id => { if (done) pick(id); }} onTapEmpty={() => setSelected(undefined)}
             label={`A globe with every place in Our World: ${states.length} places${next ? `. Our next stop: ${next.place.name}` : ''}`} />
         </div>
@@ -192,6 +211,8 @@ export function World({ names, states, next, together, round, land, centre, play
 
       <div className={`w-actions fade-${show(FINAL)}`} aria-hidden={!done}>
         <ShareButton s={share} label={copy.shareOurWorld} />
+        <CopyLinkButton link={share.link} />
+        <p className="w-ig-hint">{copy.instagramHint}</p>
         <div className="row foot-links">
           <button className="link" onClick={onList}>{copy.ourList}</button>
           <span className="dim" aria-hidden>·</span>

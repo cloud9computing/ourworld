@@ -138,7 +138,7 @@ export function App() {
   // v16 section 7: the shared video is made in the background, in one stage, with our next stop
   const postOpts = useCallback((): PostOptions | null => (people && land && index ? {
     format: 'story', names: [people[0].name, people[1].name], showNames: true, showPlace: true, markers: postMarkers(states),
-    counts: stateCounts(states), explore, next: next?.place, isAmbiguous: index.isAmbiguous, land, link: `${location.origin}/s`,
+    counts: stateCounts(states), explore, next, isAmbiguous: index.isAmbiguous, land, link: `${location.origin}/s`,
   } : null), [people, land, index, states, explore, next]);
   // it starts once every place has its final state (still on the cards), and starts again only if what it shows changes
   const [colouredGame, setColouredGame] = useState('');
@@ -279,7 +279,7 @@ export function App() {
         play={endingPlayed !== g.gameId} onPlayed={() => setEndingPlayed(g.gameId)}
         post={post ?? undefined} isAmbiguous={index.isAmbiguous}
         onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} />;
-      else page = <Explore list={explore} partner={g.partnerName}
+      else page = <Explore list={explore} partner={g.partnerName} nextId={next?.place.id}
         shareLink={sharedLink(location.origin, { gameId: g.gameId, been: g.been ?? {}, went: g.went ?? [] })}
         onWent={(id, went) => update({ ...g, went: went ? [...new Set([...(g.went ?? []), id])] : (g.went ?? []).filter(x => x !== id) })}
         onScan={() => setView({ kind: 'scanShared' })} onBack={() => setView({ kind: 'world' })} />;

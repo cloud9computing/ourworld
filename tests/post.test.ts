@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import data from '../data/cities.json';
 import land from '../data/land.json';
 import { buildIndex } from '../src/lib/places/index';
-import { postHighlight, placeName, statsParts } from '../src/lib/post/content';
+import { postHighlight, placeName, shareCaption, statsParts, type PostStop } from '../src/lib/post/content';
 import { postTextLayout, postTextSvg, statsLines } from '../src/lib/post/text';
 import { LOOP_S, POST_LAYOUT, postScene, postView, type PostMarker } from '../src/lib/post/scene';
 import { distanceKm } from '../src/lib/shape/geo';
@@ -39,32 +39,48 @@ describe('the stats line (v16 section 6)', () => {
   });
 });
 
-describe('the highlight (v16 section 6)', () => {
+describe('the highlight (v17 section 3)', () => {
   const kyoto = c('Kyoto'), victoria = c('Victoria');
-  it('our next stop on two lines: the place, then picked by Our World', () => {
-    expect(postHighlight({ next: kyoto, showPlace: true, isAmbiguous: amb })).toEqual({ line: 'Next stop: Kyoto', sub: 'picked by Our World', place: kyoto });
+  const names: [string, string] = ['Tara', 'Ravi'];
+  const stop = (place: ReturnType<typeof c>, o: Partial<PostStop> = {}): PostStop => ({ place, state: 'neither', bothDream: true, ask: 'each other', ...o });
+  const hl = (next: PostStop | undefined, o: { showPlace?: boolean; showNames?: boolean } = {}) =>
+    postHighlight({ next, showPlace: o.showPlace ?? true, showNames: o.showNames ?? true, names, isAmbiguous: amb });
+  it('our next stop on two lines: the place, then whose place it is (never "picked by Our World")', () => {
+    expect(hl(stop(kyoto))).toEqual({ line: 'Next stop: Kyoto', sub: 'a dream we share', place: kyoto });
+    expect(hl(stop(kyoto, { state: 'one', bothDream: false, been: 'Tara' }))!.sub).toBe('Tara’s to show Ravi');
+    expect(hl(stop(kyoto, { state: 'neither', bothDream: false, ask: 'Tara' }))!.sub).toBe('on Tara’s someday list');
   });
   it('no next stop: no highlight', () => {
-    expect(postHighlight({ showPlace: true, isAmbiguous: amb })).toBeUndefined();
+    expect(hl(undefined)).toBeUndefined();
   });
   it('adds the country to an ambiguous name', () => {
     expect(placeName(victoria, amb)).toBe('Victoria, Canada');
     expect(placeName(kyoto, amb)).toBe('Kyoto');
-    expect(postHighlight({ next: victoria, showPlace: true, isAmbiguous: amb })!.line).toBe('Next stop: Victoria, Canada');
+    expect(hl(stop(victoria))!.line).toBe('Next stop: Victoria, Canada');
   });
   it('names no place with place names off', () => {
-    const h = postHighlight({ next: kyoto, showPlace: false, isAmbiguous: amb })!;
-    expect([h.line, h.sub]).toEqual(['Next stop: somewhere new', 'picked by Our World']);
+    const h = hl(stop(kyoto), { showPlace: false })!;
+    expect([h.line, h.sub]).toEqual(['Next stop: somewhere new', 'a dream we share']);
+  });
+  it('names nobody with names off', () => {
+    expect(hl(stop(kyoto, { state: 'one', bothDream: false, been: 'Tara' }), { showNames: false })!.sub).toBe('one of us is showing the other');
+    expect(hl(stop(kyoto, { state: 'neither', bothDream: false, ask: 'Tara' }), { showNames: false })!.sub).toBe('on one of our someday lists');
+  });
+  it('the caption that goes with the video (v17 section 5)', () => {
+    const o = { next: stop(c('Auckland')), showPlace: true, showNames: true, names, isAmbiguous: amb };
+    expect(shareCaption(o, 'https://ourworld.love')).toBe('This is our world 💖 Next stop: Auckland, a dream we share.\nMake yours: https://ourworld.love');
+    expect(shareCaption({ ...o, showPlace: false }, 'https://ourworld.love')).toBe('This is our world 💖 Make yours: https://ourworld.love');
+    expect(shareCaption({ ...o, next: undefined }, 'https://ourworld.love')).toBe('This is our world 💖 Make yours: https://ourworld.love');
   });
 });
 
 describe('the post’s text (v14 sections 1 and 7)', () => {
-  const base = { names: ['Ravi', 'Tara'] as [string, string], showNames: true, stats: statsParts({ together: 18, one: 5, neither: 4 }), highlight: { line: 'Next stop: Marrakesh', sub: 'picked by Our World' }, link: 'https://ourworld.cloud9trt.workers.dev/s' };
+  const base = { names: ['Ravi', 'Tara'] as [string, string], showNames: true, stats: statsParts({ together: 18, one: 5, neither: 4 }), highlight: { line: 'Next stop: Marrakesh', sub: 'a dream we share' }, link: 'https://ourworld.cloud9trt.workers.dev/s' };
   const attr = (tag: string, a: string) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1] ?? '';
   const texts = (svg: string) => [...svg.matchAll(/<text([^>]*)>(.*?)<\/text>/g)]
     .map(m => ({ cls: attr(m[1], 'class'), y: Number(attr(m[1], 'y')), size: Number(attr(m[1], 'font-size')), t: m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&') }));
   for (const format of ['story', 'feed'] as const) {
-    it(`${format}: headline, byline, globe, stats, highlight, call to action, link — in that order`, () => {
+    it(`${format}: headline, byline, globe, stats, highlight, signature, link — in that order`, () => {
       const svg = postTextSvg({ ...base, format });
       const t = texts(svg), y = (cls: string) => t.find(x => x.cls === cls)!.y;
       const g = POST_LAYOUT[format].globe;
@@ -73,12 +89,14 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
       expect(g.cy + g.r).toBeLessThan(y('post-stats'));
       expect(y('post-stats')).toBeLessThan(y('post-highlight'));
       expect(y('post-highlight')).toBeLessThan(y('post-highlight-sub'));
-      expect(y('post-highlight-sub')).toBeLessThan(y('post-cta'));
+      expect(y('post-highlight-sub')).toBeLessThan(y('post-signature'));
       expect(svg.indexOf('post-heart')).toBeLessThan(svg.indexOf('post-highlight'));
-      expect(y('post-cta')).toBeLessThan(y('post-link'));
+      expect(y('post-signature')).toBeLessThan(y('post-link'));
+      expect(y('post-link')).toBeLessThanOrEqual(POST_LAYOUT[format].bottom);
       expect(t.find(x => x.cls === 'post-headline')!.t).toBe('This is Our World');
-      expect(t.find(x => x.cls === 'post-highlight-sub')!.t).toBe('picked by Our World');
-      expect(t.find(x => x.cls === 'post-cta')!.t).toBe('Make yours · a 10-minute game for two');
+      expect(t.find(x => x.cls === 'post-highlight-sub')!.t).toBe('a dream we share');
+      expect(t.find(x => x.cls === 'post-signature')!.t).toBe('Our World');
+      expect(svg).not.toMatch(/picked by Our World|Make yours|10-minute game/);
       expect(t.find(x => x.cls === 'post-link')!.t).toBe('ourworld.cloud9trt.workers.dev');
       // no text smaller than 22 px
       for (const x of t) expect(x.size, x.t).toBeGreaterThanOrEqual(22);
@@ -91,8 +109,26 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
     for (const x of t) { expect(x.y - x.size * 0.8, x.t).toBeGreaterThanOrEqual(250); expect(x.y, x.t).toBeLessThanOrEqual(1670); }
     const g = POST_LAYOUT.story.globe;
     expect(g.cy - g.r).toBeGreaterThanOrEqual(250);
-    expect(g.r * 2).toBe(760);
-    expect(POST_LAYOUT.feed.globe.r * 2).toBe(560);
+    // the globe about 76% of the width, starting about 200 px below the top of the safe area
+    expect(g.r * 2).toBe(820);
+    expect(g.cy - g.r - 250).toBeGreaterThan(150);
+    expect(g.cy - g.r - 250).toBeLessThan(260);
+  });
+  it('fills the story’s safe area: title at the top, signature at the bottom, no empty band over 120 px', () => {
+    const L = postTextLayout({ ...base, format: 'story' }), g = POST_LAYOUT.story.globe;
+    expect(L.headlineY - 100 * 0.8).toBeGreaterThanOrEqual(248);
+    expect(L.headlineY - 100 * 0.8).toBeLessThan(270);
+    expect(L.linkY).toBeGreaterThan(1640);
+    expect(L.linkY).toBeLessThanOrEqual(1670);
+    const bands = [
+      g.cy - g.r - Number(L.bylineY),
+      (L.statsY[0] - L.statsSize) - (g.cy + g.r),
+      (L.signatureY - 39 * 0.8) - L.subY,
+    ];
+    for (const b of bands) { expect(b).toBeGreaterThan(0); expect(b).toBeLessThanOrEqual(120); }
+    // the stats on one line, about 35 px
+    expect(L.lines.length).toBe(1);
+    expect(L.statsSize).toBeGreaterThanOrEqual(28);
   });
   it('drops the byline when names are hidden, and the stats line when there are no places', () => {
     const svg = postTextSvg({ ...base, format: 'story', showNames: false });
@@ -119,7 +155,14 @@ describe('the globe (v14 section 3)', () => {
     const a = scene(0), b = scene(LOOP_S);
     expect(b.items.map(i => [i.id, i.x.toFixed(3), i.y.toFixed(3)])).toEqual(a.items.map(i => [i.id, i.x.toFixed(3), i.y.toFixed(3)]));
     expect(b.pulse).toBeCloseTo(a.pulse);
-    expect(scene(4).spin).toBeCloseTo(Math.PI); // half way round at 4 s
+    expect(Math.abs(scene(4).spin)).toBeCloseTo(Math.PI); // half way round at 4 s
+  });
+  it('turns slowly near the heart: it shows for about 3 of the 8 seconds, from the first frame (v17 section 4)', () => {
+    let shown = 0; const n = 240;
+    for (let i = 0; i < n; i++) if (scene((i / n) * LOOP_S).heartShown > 0.5) shown++;
+    expect(shown / n * LOOP_S).toBeGreaterThan(2.4);
+    expect(shown / n * LOOP_S).toBeLessThan(4.5);
+    expect(scene(0).heartShown).toBeGreaterThan(0.9);
   });
   it('keeps markers inside the globe, with the highlight place facing us at the start', () => {
     const s = scene(0);

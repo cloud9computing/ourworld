@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { copy } from '../data/copy';
 import { exploreCount, type ExploreEntry } from '../lib/explore';
+import { HeartIcon } from './World';
 
 /** Places to explore (R4): the list, "We went" ticks, and a code so the other phone keeps the same list. */
-export function Explore({ list, partner, shareLink, onWent, onScan, onBack }: {
+export function Explore({ list, partner, shareLink, nextId, onWent, onScan, onBack }: {
   list: ExploreEntry[]; partner: string; shareLink: string;
+  /** v17: our next stop, marked with the heart here too. */
+  nextId?: number;
   onWent: (placeId: number, went: boolean) => void; onScan: () => void; onBack: () => void;
 }) {
   const [qr, setQr] = useState('');
@@ -22,8 +25,9 @@ export function Explore({ list, partner, shareLink, onWent, onScan, onBack }: {
       <p className="meta center">{count ? copy.toExploreCount(count) : copy.exploredAllList}</p>
       <ul className="explore-list">
         {list.map(e => (
-          <li key={e.place.id} className={e.went ? 'went' : ''}>
+          <li key={e.place.id} className={`${e.went ? 'went' : ''} ${e.place.id === nextId ? 'next' : ''}`}>
             <div>
+              {e.place.id === nextId && <span className="next-tag"><HeartIcon size={15} /> {copy.ourNextStop}</span>}
               <span className="city">{e.place.name}</span> <span className="country">{e.place.country}</span>
               <p className="origin">{e.origin}</p>
             </div>

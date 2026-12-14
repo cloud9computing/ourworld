@@ -65,7 +65,7 @@ describe('the brand (v16 section 5)', () => {
     expect(copy.postHeadline).toBe('This is Our World');
     expect(copy.soFarTitle).toBe('Our World, so far');
     expect(copy.trayLabel).toBe('Our World, colouring in');
-    expect(copy.byOurWorld).toBe('picked by Our World');
+    expect(copy.signature).toBe('Our World');
     expect(copy.shareOurWorld).toBe('Share Our World');
     expect(copy.wrappingUp).toBe('Wrapping up Our World…');
   });

@@ -38,7 +38,7 @@ export function pickNextStop(entries: ExploreEntry[], seed: string, previous?: S
 }
 
 /** The origin line under the next stop: whose place it is, in our voice. */
-export function stopOrigin(e: ExploreEntry, names: [string, string], copy: {
+export function stopOrigin(e: Pick<ExploreEntry, 'bothDream' | 'state' | 'been' | 'ask'>, names: [string, string], copy: {
   dreamWeShare: string; toShow: (who: string, other: string) => string; someday: (who: string) => string;
 }): string {
   if (e.bothDream) return copy.dreamWeShare;

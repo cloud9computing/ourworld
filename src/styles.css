@@ -406,7 +406,7 @@ button.outline:active { border-color: var(--pink); }
 .ending .w-legend { justify-content: center; }
 .w-hero { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 2px 0 0; }
 .w-hero .w-number { font-size: 64px; }
-.w-phrase { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; line-height: 1.7; text-align: left; color: var(--ink); }
+.w-phrase { font-family: var(--sans); font-size: 16px; line-height: 1.3; text-align: left; color: var(--ink); }
 .w-hero.w-all { font-family: var(--serif); font-style: italic; font-size: 24px; line-height: 1.2; text-wrap: balance; }
 .w-divider { border: 0; border-top: 1px solid rgba(244, 240, 232, .12); margin: 4px 40px; width: auto; align-self: stretch; }
 .w-next-stop { display: grid; gap: 4px; justify-items: center; }
@@ -426,6 +426,8 @@ button.outline:active { border-color: var(--pink); }
 .ending .foot-links { justify-content: center; gap: 10px; align-items: center; margin: 0; }
 .ending .foot-links .dim { color: var(--muted); }
 .share-btn { position: relative; overflow: hidden; }
+.ending .copy-link { padding: 9px 16px; font-size: 14px; }
+.w-ig-hint { margin: 2px 0 0; text-align: center; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .share-btn > span { position: relative; }
 .share-btn.wrapping { background: rgba(255, 46, 126, .28); }
 .share-btn.wrapping::before { content: ''; position: absolute; inset: 0; width: var(--p, 0%); background: var(--pink); transition: width .25s linear; }
@@ -440,6 +442,13 @@ button.outline:active { border-color: var(--pink); }
 @media (max-height: 700px) {
   .ending .w-hero .w-number { font-size: 52px; }
   .w-next-name { font-size: 28px; }
+  /* v17: room for Copy link and the Instagram hint under Share Our World */
+  .screen.world.ending { gap: 6px; }
+  .ending .w-actions { gap: 2px; padding-top: 6px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .ending .share-btn { padding: 12px 20px; }
+  .ending .copy-link { padding: 5px 16px; font-size: 13px; }
+  .w-ig-hint { font-size: 11px; }
+  .ending .w-stage { min-height: 150px; }
 }
 .w-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .w-sep { opacity: .5; }
@@ -453,3 +462,4 @@ button.outline:active { border-color: var(--pink); }
 .ending .w-globe .globe-wrap { min-height: 0; }
 .ending > :not(.w-stage) { flex: none; }
 .ending .w-next-swap { min-height: 64px; }
+.explore-list .next-tag { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--pink); margin-bottom: 2px; }
