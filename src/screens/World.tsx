@@ -3,201 +3,200 @@ import { copy } from '../data/copy';
 import { byId, promptFor } from '../data/bank';
 import { distanceLine, sentence, stateCounts, type ExploreEntry, type MergedPlace } from '../lib/explore';
 import type { City } from '../lib/places/index';
-import type { Decision } from '../lib/picks';
 import { markerSvg } from '../lib/shape/chart';
-import { Globe, type GlobeHandle } from '../components/Globe';
-import { ShareMore, useWorldShare } from '../components/Share';
+import { heartSvg } from '../lib/shape/heart';
+import { Globe, WAVE_MS, type GlobeHandle } from '../components/Globe';
+import { ShareButton, useWorldShare } from '../components/Share';
 import type { PostOptions } from '../lib/post/render';
-import { spinOrigin, spinPick } from '../lib/spin';
-import type { StoryCard } from '../lib/post/story';
+import { stopOrigin } from '../lib/nextStop';
+import { placeName } from '../lib/post/content';
 
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** How long the tray's mini globe takes to grow into this globe (v15 section 5). */
-const GROW_MS = 1100;
-const SPIN_MS = 2500;
+/**
+ * The ending's timeline (v16 section 3), in ms: the title fades in; the pins light up west to east and the legend
+ * fades in; the hero counts up; the globe spins about a turn and a half while picking our next stop; it lands, the
+ * heart beats once and the place appears; then Share Our World and the footer.
+ */
+export const ENDING = { pins: 500, hero: 2500, pick: 3500, land: 7000, done: 7500 } as const;
+/** Phases: 0 title, 1 pins and legend, 2 hero, 3 picking, 4 landed, 5 done (the final state). */
+type Phase = 0 | 1 | 2 | 3 | 4 | 5;
+const FINAL: Phase = 5;
 
 type State = 'together' | 'one' | 'neither';
 const STATES: State[] = ['together', 'one', 'neither'];
 const legendLabel = (st: State) => (st === 'together' ? copy.legendTogether : st === 'one' ? copy.legendOne : copy.legendNeither);
 const markerIcon = (st: State) => `<svg viewBox="-10 -10 20 20" width="13" height="13">${markerSvg(st, { x: 0, y: 0 }, 1.9).replace(/fill="#0B0A12"/g, 'fill="none"')}</svg>`;
 
-const shareIcon = <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+/** The small heart with its sparkle, before "OUR NEXT STOP" (the same heart as on the globe). */
+export const HeartIcon = ({ size = 18 }: { size?: number }) => (
+  <svg className="heart-icon" viewBox="-11 -11 22 22" width={size} height={size} aria-hidden dangerouslySetInnerHTML={{ __html: heartSvg(0, 0.6, 5.4) }} />
+);
 
-/** Spin the globe: the places turned down this session, every landing so far, and what's on the card. */
-type Spin = { spinning: boolean; turned: number[]; history: ExploreEntry[]; three: boolean; none: boolean };
-const NO_SPIN: Spin = { spinning: false, turned: [], history: [], three: false, none: false };
-
-/** How the next stop was decided, as the line under it. */
-export const decidedLine = (d: Decision) =>
-  d.how === 'spin' ? '' : d.how === 'same' ? copy.decidedSame : d.how === 'globe' ? copy.decidedGlobe : d.how === 'only' ? copy.oneLeft : copy.decidedChosen;
+/** A number counting up from 0 over about a second, once `run` turns true (straight to it when not animated). */
+function useCountUp(target: number, run: boolean, animate: boolean): number {
+  const [n, setN] = useState(animate ? 0 : target);
+  useEffect(() => {
+    if (!animate) { setN(target); return; }
+    if (!run) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - t0) / 1000);
+      setN(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [run, animate, target]);
+  return n;
+}
 
 /**
- * "This is our world" (v12 section 4, v15 section 5): the title and share icon, the fully coloured globe, the legend
- * with counts, then what's next: the places still to explore together, Spin the globe, or pick in secret. Straight
- * after the reveal, the tray's mini globe grows into this one.
+ * "This is Our World" (v16): an ending that plays by itself and needs no decisions. Everything centred: the title
+ * and byline, the globe with our next stop as a heart, the legend, how many places are still to explore together,
+ * then our next stop (picked by Our World), Share Our World and the footer. A tap skips to the end. It plays once
+ * a session; after that (coming back from Our list) it opens on the final state.
  */
-export function World({ names, states, explore, together, round, land, centre, opening, decision, update, post, more,
-  onOpened, onSecret, onOnlyOne, onSpinAgain, onDecide, onPickAgain, onList, onPlayAgain, onShared }: {
-  names: [string, string]; states: MergedPlace[]; explore: ExploreEntry[];
+export function World({ names, states, next, together, round, land, centre, play, post, isAmbiguous,
+  onPlayed, onList, onPlayAgain }: {
+  names: [string, string]; states: MergedPlace[];
+  /** Our next stop, picked by Our World once the swap was complete. None: every place explored (the zero state). */
+  next?: ExploreEntry;
   together: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
-  /** Play the opening (only straight after the reveal). */
-  opening: boolean;
-  /** Where to go first, once decided (this session only). */
-  decision?: Decision;
-  /** Shared already this session, and the image has changed since: a pink dot on the share icon (v13 section 5). */
-  update?: boolean;
-  /** What our world's video shows (with the next stop once decided): the share icon and button share it at once. */
+  /** Play the ending (once a session). */
+  play: boolean;
+  /** What Our World's video shows: Share Our World shares it. */
   post?: PostOptions;
-  /** The pictures under "Share more": a match and our happiest. */
-  more: StoryCard[];
-  onOpened: () => void; onSecret: () => void; onOnlyOne: (place: City) => void;
-  /** Spin again (the next stop's video stops); a next stop decided (the globe landed, or one of the last three). */
-  onSpinAgain: () => void; onDecide: (d: Decision) => void;
-  onPickAgain: () => void; onList: () => void; onPlayAgain: () => void; onShared: () => void;
+  isAmbiguous: (c: City) => boolean;
+  onPlayed: () => void; onList: () => void; onPlayAgain: () => void;
 }) {
   const globe = useRef<GlobeHandle>(null);
-  // the legend: a count for each kind of place (◉ + ○ is the hero number), and each item filters the globe
   const counts = useMemo(() => stateCounts(states), [states]);
   const count = counts.one + counts.neither;
+  const reduce = useMemo(reduceMotion, []);
+  const animate = play && !reduce;
+  const [phase, setPhase] = useState<Phase>(animate ? 0 : FINAL);
+  // grey until the wave reaches them: the wave starts half a second in (in the future until then)
+  const [wave, setWave] = useState<number | undefined>(() => (animate ? performance.now() + ENDING.pins : undefined));
+  const [landedAt, setLandedAt] = useState(() => performance.now() - 1000);
   const [only, setOnly] = useState<State | undefined>();
-  const [growing, setGrowing] = useState(() => opening && !reduceMotion());
   const [selected, setSelected] = useState<number | undefined>();
-  const [sheet, setSheet] = useState(false);
-  // sharing is our world's video (the image until it's ready), straight from this screen; we stay here afterwards
-  const share = useWorldShare(post, onShared);
-  const [spin, setSpin] = useState<Spin>(NO_SPIN);
-  // the card shows the spin (spinning, the last three, every place turned down) rather than a place's card
-  const busy = spin.spinning || spin.three || spin.none;
+  const share = useWorldShare(post);
+  const timers = useRef<number[]>([]);
   const swipe = useRef<number | null>(null);
-  const open = useMemo(() => explore.filter(e => !e.went), [explore]);
+  const done = phase === FINAL;
+  const shown = useCountUp(count, phase >= 2, animate);
 
-  // every place on the globe, with its state marker; places both dream of are a little larger
   const pins = useMemo(() => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, name: m.place.name, big: m.bothDream, state: m.state })), [states]);
+  // the next stop's pin: its merged place (the entry's place, or the place it merged into)
+  const nextPin = useMemo(() => (next ? states.find(m => m.place.id === next.place.id || m.members.some(p => p.id === next.place.id))?.place.id : undefined), [states, next]);
 
-  // the opening: the mini globe grows into this one, then the rest fades in
+  const finish = () => {
+    timers.current.forEach(t => window.clearTimeout(t)); timers.current = [];
+    setWave(undefined);
+    if (nextPin !== undefined) globe.current?.face(nextPin);
+    setPhase(FINAL);
+    onPlayed();
+  };
+
+  // the ending plays by itself
   useEffect(() => {
-    if (!opening) return;
-    const t = window.setTimeout(() => { setGrowing(false); onOpened(); }, growing ? GROW_MS + 500 : 0);
-    return () => window.clearTimeout(t);
+    if (!animate) {
+      if (nextPin !== undefined) globe.current?.face(nextPin);
+      if (play) onPlayed();
+      return;
+    }
+    let live = true;
+    const at = (ms: number, f: () => void) => timers.current.push(window.setTimeout(() => { if (live) f(); }, ms));
+    at(ENDING.pins, () => setPhase(1));
+    at(ENDING.hero, () => setPhase(2));
+    at(ENDING.pick, () => {
+      if (nextPin === undefined) { setWave(undefined); setPhase(FINAL); onPlayed(); return; }
+      setPhase(3);
+      void globe.current?.land(nextPin, ENDING.land - ENDING.pick).then(() => {
+        if (!live) return;
+        setPhase(p => (p === FINAL ? p : 4)); setLandedAt(performance.now());
+        timers.current.push(window.setTimeout(() => { if (!live) return; setWave(undefined); setPhase(FINAL); onPlayed(); }, ENDING.done - ENDING.land));
+      });
+    });
+    return () => { live = false; timers.current.forEach(t => window.clearTimeout(t)); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the place card: any marker
+  // the place card: any marker, once the ending is over
   const index = states.findIndex(m => m.place.id === selected);
-  const entry = !busy && index >= 0 ? states[index] : undefined;
+  const entry = done && index >= 0 ? states[index] : undefined;
   const pick = (id: number) => { setSelected(id); globe.current?.flyTo(id); };
   const step = (by: number) => { if (index >= 0) pick(states[(index + by + states.length) % states.length].place.id); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(undefined); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(undefined); else if (!done && (e.key === 'Enter' || e.key === ' ')) finish(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  });
   const dist = entry ? distanceLine(entry.place, together) : null;
 
-  // Spin the globe: about 2.5 s, landing on a ◉ or ○ place (both dream of it: twice as likely), never one turned
-  // down. Where it lands is our next stop; sharing is up to us (Share our story)
-  const doSpin = async (turned: number[], history: ExploreEntry[]) => {
-    const e = spinPick(open, turned, Math.random());
-    setOnly(undefined); setSelected(undefined);
-    if (!e) { setSpin({ ...NO_SPIN, turned, history, none: true }); return; }
-    setSpin({ ...NO_SPIN, spinning: true, turned, history });
-    await globe.current?.spinTo(e.place.id, SPIN_MS);
-    globe.current?.burst(e.place.id);
-    setSpin({ ...NO_SPIN, turned, history: [...history, e] });
-    onDecide({ place: e.place, how: 'spin' });
-  };
-  const spinAgain = () => {
-    onSpinAgain();
-    const now = decision?.place.id;
-    void doSpin(now === undefined || spin.turned.includes(now) ? spin.turned : [...spin.turned, now], spin.history);
-  };
-  const choose = (e: ExploreEntry) => {
-    onDecide({ place: e.place, how: 'spin' });
-    setSpin(s => ({ ...s, three: false, none: false }));
-    globe.current?.flyTo(e.place.id);
-  };
-  const lastThree = spin.history.slice(-3).reverse();
+  const label = next ? next.place.name : '';
+  const heart = next && nextPin !== undefined && phase >= 4 ? { id: nextPin, label, at: landedAt } : undefined;
+  const origin = next ? stopOrigin(next, names, { dreamWeShare: copy.dreamWeShare, toShow: copy.toShowOther, someday: copy.onSomeday }) : '';
+  const ambiguous = next && isAmbiguous(next.place);
+  const show = (p: Phase) => (phase >= p ? 'on' : 'off');
 
-  const last = count === 1 && !decision ? open[0] : undefined;
   return (
-    <main className={`screen world ${growing ? 'grow' : ''}`}>
+    <main className={`screen world ending ${animate ? 'playing' : reduce && play ? 'fade' : ''} ${done ? 'done' : ''}`} data-phase={phase}
+      onClickCapture={e => { if (!done) { e.stopPropagation(); e.preventDefault(); finish(); } }}>
       <header className="w-head">
         <h1 className="w-title">{copy.thisIsOurWorld}</h1>
-        <button className={`w-share ${update ? 'has-update' : ''}`} aria-label={update ? copy.shareUpdate : copy.shareOurWorld} disabled={!share.file} onClick={() => void share.share()}>
-          {shareIcon}{update && <span className="dot" aria-hidden />}
-        </button>
+        <p className="w-byline">{names[0]} <span className="amp">&amp;</span> {names[1]}</p>
       </header>
       <div className="w-stage">
         <div className="w-globe">
-          <Globe ref={globe} land={land} pins={pins} centre={centre} selected={selected ?? decision?.place.id} only={only} intro="still"
-            onPick={id => { if (!busy) pick(id); }} onTapEmpty={() => setSelected(undefined)}
-            label={`A globe with every place in our world: ${states.length} places`} />
+          <Globe ref={globe} land={land} pins={pins} centre={centre} selected={done ? selected : undefined} only={done ? only : undefined} intro="still"
+            wave={wave} heart={heart}
+            onPick={id => { if (done) pick(id); }} onTapEmpty={() => setSelected(undefined)}
+            label={`A globe with every place in Our World: ${states.length} places${next ? `. Our next stop: ${next.place.name}` : ''}`} />
         </div>
       </div>
-      <div className="eg-legend w-legend" role="group" aria-label="Show only">
-        {STATES.map(st => (
-          <button key={st} className={`w-filter ${only === st ? 'on' : ''}`} aria-pressed={only === st}
+      <div className={`eg-legend w-legend fade-${show(1)}`} role="group" aria-label="Show only" style={{ ['--fade' as string]: `${WAVE_MS}ms` }}>
+        {STATES.map((st, i) => (<span key={st} className="w-legend-item">
+          {i > 0 && <span className="w-sep" aria-hidden>·</span>}
+          <button className={`w-filter ${only === st ? 'on' : ''}`} aria-pressed={only === st} tabIndex={done ? 0 : -1}
             onClick={() => setOnly(o => (o === st ? undefined : st))}>
             <span dangerouslySetInnerHTML={{ __html: markerIcon(st) }} aria-hidden />
             <span className="w-count">{counts[st]}</span> {legendLabel(st)}
           </button>
-        ))}
+        </span>))}
       </div>
 
-      {spin.spinning ? (
-        <section className="w-card spin-card" aria-live="polite">
-          <p className="meta center spin-wait">{copy.spinning}</p>
-        </section>
-      ) : spin.three ? (
-        <section className="w-card spin-card" aria-live="polite">
-          <p className="eyebrow center">{copy.lastThree}</p>
-          <div className="three">
-            {lastThree.map(e => (
-              <button key={e.place.id} className="three-card" onClick={() => choose(e)}>
-                <span className="three-name">{e.place.name}</span>
-                <span className="meta">{e.place.country}</span>
-                <span className="three-origin">{spinOrigin(e, copy.fromWorld, copy.weBothDreamOfIt)}</span>
-              </button>
-            ))}
-          </div>
-          {decision && <button className="link center dim" onClick={() => setSpin(s => ({ ...s, three: false }))}>Back</button>}
-        </section>
-      ) : spin.none ? (
-        <section className="w-card spin-card" aria-live="polite">
-          <p className="line center">{copy.allTurnedDown}</p>
-          <button className="primary" onClick={() => setSpin(s => ({ ...s, three: true }))}>{copy.lastThree}</button>
-        </section>
-      ) : decision ? (
-        <section className="w-card decided" aria-live="polite">
-          <p className="w-next">{copy.nextStopLine(decision.place.name)}</p>
-          {decidedLine(decision) && <p className="sub center">{decidedLine(decision)}</p>}
-          <button className="primary" disabled={!share.file} onClick={() => void share.share()}>{share.file ? copy.shareNextStop : copy.gettingReady}</button>
-          <div className="w-more">
-            <button className="link small" onClick={spinAgain}><span aria-hidden>↻ </span>{copy.spinAgain}</button>
-            <button className="link small dim" onClick={onPickAgain}>{copy.pickInSecretShort}</button>
-          </div>
-          {spin.history.length >= 3 && <button className="link small center" onClick={() => setSpin(s => ({ ...s, three: true }))}>{copy.cantDecide}</button>}
-        </section>
-      ) : count > 0 ? (
-        <section className="w-card" aria-live="polite">
-          <span className="w-number">{count}</span>
-          <span className="w-caption">{copy.toExploreCount(count)}</span>
-          <button className="primary" onClick={() => void doSpin([], [])}>{copy.spinGlobe}</button>
-          <button className="link center" onClick={() => (last ? onOnlyOne(last.place) : onSecret())}>{copy.pickInSecret}</button>
-        </section>
+      {count > 0 ? (
+        <div className={`w-hero fade-${show(2)}`} aria-live="polite">
+          <span className="w-number">{shown}</span>
+          <span className="w-phrase">{count === 1 ? 'place' : 'places'} still to<br />explore together</span>
+        </div>
       ) : (
-        <section className="w-card" aria-live="polite">
-          <p className="line center">{copy.exploredAllList}</p>
-          <button className="primary" onClick={onPlayAgain}>{copy.playAgain}</button>
+        <p className={`w-hero w-all fade-${show(2)}`}>{copy.exploredAllList}</p>
+      )}
+
+      {next && (<>
+        <hr className={`w-divider fade-${show(3)}`} />
+        <section className={`w-next-stop fade-${show(3)}`} aria-live="polite">
+          <p className="w-next-label"><HeartIcon /> {copy.ourNextStop}</p>
+          <div className="w-next-swap">
+            <p className={`w-picking ${phase === 3 ? 'in' : 'out'}`} aria-hidden={phase !== 3}>{copy.globePicking}</p>
+            <div className={`w-next-place ${phase >= 4 ? 'in' : 'out'}`} aria-hidden={phase < 4}>
+              <p className="w-next-name">{next.place.name}{ambiguous && <span className="w-next-country">, {next.place.country}</span>}</p>
+              <p className="w-next-origin">{origin}</p>
+            </div>
+          </div>
         </section>
-      )}
-      {(share.error || share.shared || (share.videoComing && decision)) && (
-        <p className={`w-toast ${share.error ? 'error' : ''}`} role="status">{share.error || (share.shared ? copy.sharedNote : copy.videoComing)}</p>
-      )}
-      <div className="row foot-links">
-        {more.length > 0 && <button className="link" onClick={() => setSheet(true)}>{copy.shareMore}</button>}
-        <button className="link" onClick={onList}>{copy.ourList}</button>
-        <button className="link" onClick={onPlayAgain}>{copy.playAgain}</button>
+      </>)}
+
+      <div className={`w-actions fade-${show(FINAL)}`} aria-hidden={!done}>
+        <ShareButton s={share} label={copy.shareOurWorld} />
+        <div className="row foot-links">
+          <button className="link" onClick={onList}>{copy.ourList}</button>
+          <span className="dim" aria-hidden>·</span>
+          <button className="link" onClick={onPlayAgain}>{copy.playAgain}</button>
+        </div>
       </div>
 
       {entry && (
@@ -216,13 +215,15 @@ export function World({ names, states, explore, together, round, land, centre, o
           </div>
         </section>
       )}
-      {sheet && <ShareMore cards={more} names={names} onClose={() => setSheet(false)} onShared={onShared} />}
     </main>
   );
 }
 
 /** Every place as a marker on the shared post's globe. */
 export const postMarkers = (states: MergedPlace[]) => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, state: m.state }));
+
+/** The next stop as the post names it (with its country when the name alone is ambiguous). */
+export const nextStopName = (c: City, isAmbiguous: (c: City) => boolean) => placeName(c, isAmbiguous);
 
 /** The same prompt the reveal showed for the question that produced this place. */
 export function promptLine(e: { questionId?: number; ask: string }, round: number): string {

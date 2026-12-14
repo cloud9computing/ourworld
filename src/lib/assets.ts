@@ -44,13 +44,16 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
 }
 
 let monoFace: Promise<void> | null = null;
-/** Space Mono for text drawn straight onto a canvas (the post's moving label, v14). */
+/**
+ * Fonts for a canvas: Space Mono for the post's moving label (v14), and Inter and Instrument Serif to measure the
+ * post's text, so the markers in the stats line and the heart before the highlight sit exactly (v16).
+ */
 export function loadCanvasFonts(): Promise<void> {
   monoFace ??= (async () => {
-    try {
-      const face = new FontFace('Post Mono', `url(${monoUrl})`);
-      document.fonts.add(await face.load());
-    } catch { /* falls back to the system monospace */ }
+    const add = async (name: string, url: string, desc?: FontFaceDescriptors) => {
+      try { document.fonts.add(await new FontFace(name, `url(${url})`, desc).load()); } catch { /* falls back to a system font */ }
+    };
+    await Promise.all([add('Post Mono', monoUrl), add('Post Sans', interUrl), add('Post Serif', serifUrl, { style: 'italic' })]);
   })();
   return monoFace;
 }

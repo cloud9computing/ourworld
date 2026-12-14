@@ -1,8 +1,7 @@
-// Speclet v12: the final payoff — secret picks, the decision and the poster's highlight line.
+// Speclet v12: place cards on "This is Our World".
 import { describe, expect, it } from 'vitest';
 import { setFor } from '../src/data/bank';
 import { distanceLine, type ExploreEntry } from '../src/lib/explore';
-import { comparePicks, decideBetween, globeChoice, pickOrder, type Pick } from '../src/lib/picks';
 import { promptLine } from '../src/screens/World';
 import type { City } from '../src/lib/places/index';
 
@@ -14,30 +13,7 @@ const E = (place: City, bothDream: boolean, questionId: number | undefined, ask:
 const q12 = setFor(2);
 const entries = [E(kyoto, true, q12[8], 'each other', 'we both dream of it'), E(chennai, false, q12[0], 'Ram', 'where Ram was happiest as a kid')];
 
-describe('secret picks (v12 section 5)', () => {
-  it('gives the invited partner the first pick', () => {
-    const ram: { name: string; role: 0 | 1 } = { name: 'Ram', role: 0 }, sam: { name: string; role: 0 | 1 } = { name: 'Sam', role: 1 };
-    expect(pickOrder([ram, sam]).map(p => p.name)).toEqual(['Sam', 'Ram']);
-    expect(pickOrder([sam, ram]).map(p => p.name)).toEqual(['Sam', 'Ram']);
-  });
-  const sam: Pick = { who: 'Sam', place: lisbon }, ram: Pick = { who: 'Ram', place: kyoto };
-  it('celebrates the same pick', () => {
-    expect(comparePicks(sam, { who: 'Ram', place: lisbon })).toEqual({ kind: 'same', decision: { place: lisbon, how: 'same' } });
-  });
-  it('offers two good ideas when the picks differ, and either can be chosen', () => {
-    expect(comparePicks(sam, ram)).toEqual({ kind: 'different' });
-    expect(decideBetween(sam, ram, 'chosen', sam)).toEqual({ place: lisbon, how: 'chosen', by: 'Sam', other: kyoto });
-  });
-  it('lets the globe decide 50/50 between the two picks only', () => {
-    expect(globeChoice(sam, ram, 0.49)).toBe(sam);
-    expect(globeChoice(sam, ram, 0.5)).toBe(ram);
-    let s = 0;
-    for (let i = 0; i < 1000; i++) if (globeChoice(sam, ram, i / 1000) === sam) s++;
-    expect(s).toBe(500);
-  });
-});
-
-describe('place cards on "This is our world"', () => {
+describe('place cards on "This is Our World"', () => {
   it('use the same prompt the reveal showed, for the right person', () => {
     expect(promptLine(entries[1], 1)).toBe('Ask Ram: what did a perfect day there look like?');
     expect(promptLine({ ask: 'Sam' }, 1)).toBe('Ask Sam: what do you love about it?');

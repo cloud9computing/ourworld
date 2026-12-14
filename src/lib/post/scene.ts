@@ -41,7 +41,8 @@ export type Scene = {
   items: SceneItem[];
   /** The focus marker's glow, 0..1, pulsing about once every 2 seconds. */
   pulse: number;
-  label?: { x: number; y: number; text: string; anchor: 'start' | 'end'; lead: [number, number, number, number] };
+  /** v16: the name in a pill beside the heart. */
+  label?: { text: string; box: { x0: number; y0: number; w: number; h: number } };
 };
 
 /** Orthographic projection for a view turned by `spin` around the Earth's axis. */
@@ -75,22 +76,22 @@ export function postScene(o: { markers: PostMarker[]; view: View; globe: { cx: n
   return { spin, items, pulse, label: o.label ? placeLabel(items, o.focusId, o.label, o.globe) : undefined };
 }
 
-/** The one label, beside the focus marker: clear of every other marker, inside the globe; out of view, no label. */
+/** The one label, a pill beside the heart: clear of every other marker, inside the globe; out of view, no label. */
 function placeLabel(items: SceneItem[], focusId: number | undefined, text: string, g: { cx: number; cy: number; r: number }): Scene['label'] {
   const f = items.find(i => i.id === focusId);
   if (!f || f.depth < 0.25) return undefined;
-  const k = g.r / 380, size = LABEL_SIZE, tw = text.length * size * 0.62 + text.length * size * 0.1, th = size;
-  const clear = 14 * k;
-  for (const lead of [22, 34, 48, 60]) {
-    for (const dir of [1, -1]) for (const dy of [0, -1, 1]) {
-      const n = Math.hypot(1, dy), ux = dir / n, uy = dy / n;
-      const sx = f.x + ux * clear, sy = f.y + uy * clear, ex = sx + ux * lead * k, ey = sy + uy * lead * k;
-      const x0 = dir > 0 ? ex + 6 : ex - 6 - tw, base = ey + th * 0.35;
-      const box = { x0: x0 - 4, x1: x0 + tw + 4, y0: base - th, y1: base + 6 };
-      const inside = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].every(([px, py]) => Math.hypot(px - g.cx, py - g.cy) < g.r - 8);
-      const hits = items.some(i => i !== f && i.x + clear > box.x0 && i.x - clear < box.x1 && i.y + clear > box.y0 && i.y - clear < box.y1);
-      if (inside && !hits) return { x: dir > 0 ? x0 : x0 + tw, y: base, text, anchor: dir > 0 ? 'start' : 'end', lead: [sx, sy, ex, ey] };
-    }
+  const k = g.r / 380, w = text.length * LABEL_SIZE * 0.6 + 36, h = LABEL_SIZE + 20, clear = 14 * k, gap = 34 * k;
+  const spots = [
+    { x0: f.x + gap, y0: f.y - h / 2 }, { x0: f.x - gap - w, y0: f.y - h / 2 },
+    { x0: f.x - w / 2, y0: f.y - gap - h }, { x0: f.x - w / 2, y0: f.y + gap },
+    { x0: f.x + gap, y0: f.y - h - 10 * k }, { x0: f.x - gap - w, y0: f.y + 10 * k },
+    { x0: f.x + gap * 1.8, y0: f.y - h / 2 }, { x0: f.x - gap * 1.8 - w, y0: f.y - h / 2 },
+  ];
+  for (const b of spots) {
+    const corners = [[b.x0, b.y0], [b.x0 + w, b.y0], [b.x0, b.y0 + h], [b.x0 + w, b.y0 + h]];
+    const inside = corners.every(([px, py]) => Math.hypot(px - g.cx, py - g.cy) < g.r - 8);
+    const hits = items.some(i => i !== f && i.x + clear > b.x0 && i.x - clear < b.x0 + w && i.y + clear > b.y0 && i.y - clear < b.y0 + h);
+    if (inside && !hits) return { text, box: { ...b, w, h } };
   }
   return undefined;
 }
