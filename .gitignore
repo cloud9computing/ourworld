@@ -2,3 +2,4 @@ node_modules
 dist
 shape_sample.svg
 *.log
+e2e-out*/
