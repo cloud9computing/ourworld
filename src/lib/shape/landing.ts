@@ -51,8 +51,9 @@ export function landingView(heart: LatLon, others: LatLon[]): View {
         const v = { lat, lon, zoom }, s = screenOf(v, heart);
         if (!heartInView(s)) continue;
         const shown = others.filter(o => { const q = screenOf(v, o); return q.d > 0.05 && Math.hypot(q.x, q.y) <= 0.95; }).length;
-        // most places in view first; then the heart high enough; then a little closer in; then the least tipping
-        const score = shown * 1000 + (upperTwoThirds(s) ? 500 : 0) - Math.max(0, s.y - 0.1) * 100 + zoom * 10 - tip * 0.1;
+        // the heart in the upper two-thirds first (one more place in view never pushes it to the bottom), then the
+        // most places in view, the heart a little higher still, a little closer in, and the least tipping
+        const score = (upperTwoThirds(s) ? 5000 : 0) + shown * 150 - Math.max(0, s.y - 0.1) * 300 + zoom * 10 - tip * 0.1;
         if (!best || score > best.score) best = { v, score };
       }
     }

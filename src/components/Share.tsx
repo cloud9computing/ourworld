@@ -88,7 +88,7 @@ export function useWorldShare(o: PostOptions | undefined, onShared?: () => void)
     if (await shareFile(file, caption, setError)) onShared?.();
   };
   const progress = waiting !== null && video.state === 'making' ? video.progress : waiting !== null ? 0 : undefined;
-  return { link: o?.link, file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting !== null, progress, share, error };
+  return { file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting !== null, progress, share, error };
 }
 
 /** The Share Our World button: a progress bar while the video is wrapped up (no other words about it). */
@@ -103,14 +103,3 @@ export function ShareButton({ s, label, className = '' }: { s: ReturnType<typeof
   </>);
 }
 
-/** The secondary "Copy link" button: reads "Copied" for a moment once the link is on the clipboard. */
-export function CopyLinkButton({ link }: { link?: string }) {
-  const [done, setDone] = useState(false);
-  useEffect(() => { if (!done) return; const t = window.setTimeout(() => setDone(false), 1800); return () => window.clearTimeout(t); }, [done]);
-  if (!link) return null;
-  return (
-    <button className="secondary copy-link" onClick={() => void copyLink(link).then(ok => { if (ok) setDone(true); })} aria-live="polite">
-      {done ? copy.copied : copy.copyLink}
-    </button>
-  );
-}

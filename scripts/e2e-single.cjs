@@ -185,12 +185,7 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     if (!/^This is our world 💖 (Next stop: .+, .+\.\n)?Make yours: https?:\/\/\S+\/s$/.test(text)) throw new Error('the caption goes with the video');
     if (!clip?.length || clip[0] !== text.split('Make yours: ')[1]) throw new Error('the link is copied in the same tap');
     if (/Ravi|Sam|game=|#/.test(clip[0])) throw new Error('no names or identifiers in the link');
-    // Copy link: "Copied" for a moment
-    const cl = page.getByRole('button', { name: 'Copy link' });
-    await cl.click();
-    await page.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 2000 });
-    await page.getByRole('button', { name: 'Copy link' }).waitFor({ timeout: 4000 });
-    if (!(await page.getByText('On Instagram, paste it as a link sticker.').isVisible())) throw new Error('the Instagram hint');
+    if (await page.getByRole('button', { name: 'Copy link' }).count()) throw new Error('no Copy link button');
   }
   if (/video|ready|image/i.test(await page.locator('main.ending').innerText())) throw new Error('no words about the video');
   await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });

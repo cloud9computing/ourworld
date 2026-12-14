@@ -426,8 +426,6 @@ button.outline:active { border-color: var(--pink); }
 .ending .foot-links { justify-content: center; gap: 10px; align-items: center; margin: 0; }
 .ending .foot-links .dim { color: var(--muted); }
 .share-btn { position: relative; overflow: hidden; }
-.ending .copy-link { padding: 9px 16px; font-size: 14px; }
-.w-ig-hint { margin: 2px 0 0; text-align: center; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .share-btn > span { position: relative; }
 .share-btn.wrapping { background: rgba(255, 46, 126, .28); }
 .share-btn.wrapping::before { content: ''; position: absolute; inset: 0; width: var(--p, 0%); background: var(--pink); transition: width .25s linear; }
@@ -442,12 +440,10 @@ button.outline:active { border-color: var(--pink); }
 @media (max-height: 700px) {
   .ending .w-hero .w-number { font-size: 52px; }
   .w-next-name { font-size: 28px; }
-  /* v17: room for Copy link and the Instagram hint under Share Our World */
+  /* tighter on short screens, so the next stop stays clear of Share Our World */
   .screen.world.ending { gap: 6px; }
   .ending .w-actions { gap: 2px; padding-top: 6px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .ending .share-btn { padding: 12px 20px; }
-  .ending .copy-link { padding: 5px 16px; font-size: 13px; }
-  .w-ig-hint { font-size: 11px; }
   .ending .w-stage { min-height: 150px; }
 }
 .w-legend-item { display: inline-flex; align-items: center; gap: 4px; }
