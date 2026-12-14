@@ -80,7 +80,7 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
   const texts = (svg: string) => [...svg.matchAll(/<text([^>]*)>(.*?)<\/text>/g)]
     .map(m => ({ cls: attr(m[1], 'class'), y: Number(attr(m[1], 'y')), size: Number(attr(m[1], 'font-size')), t: m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&') }));
   for (const format of ['story', 'feed'] as const) {
-    it(`${format}: headline, byline, globe, stats, highlight, signature, link — in that order`, () => {
+    it(`${format}: headline, byline, globe, stats, highlight, link — in that order`, () => {
       const svg = postTextSvg({ ...base, format });
       const t = texts(svg), y = (cls: string) => t.find(x => x.cls === cls)!.y;
       const g = POST_LAYOUT[format].globe;
@@ -89,13 +89,12 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
       expect(g.cy + g.r).toBeLessThan(y('post-stats'));
       expect(y('post-stats')).toBeLessThan(y('post-highlight'));
       expect(y('post-highlight')).toBeLessThan(y('post-highlight-sub'));
-      expect(y('post-highlight-sub')).toBeLessThan(y('post-signature'));
+      expect(y('post-highlight-sub')).toBeLessThan(y('post-link'));
       expect(svg.indexOf('post-heart')).toBeLessThan(svg.indexOf('post-highlight'));
-      expect(y('post-signature')).toBeLessThan(y('post-link'));
       expect(y('post-link')).toBeLessThanOrEqual(POST_LAYOUT[format].bottom);
       expect(t.find(x => x.cls === 'post-headline')!.t).toBe('This is Our World');
       expect(t.find(x => x.cls === 'post-highlight-sub')!.t).toBe('a dream we share');
-      expect(t.find(x => x.cls === 'post-signature')!.t).toBe('Our World');
+      expect(svg).not.toContain('post-signature');
       expect(svg).not.toMatch(/picked by Our World|Make yours|10-minute game/);
       expect(t.find(x => x.cls === 'post-link')!.t).toBe('ourworld.cloud9trt.workers.dev');
       // no text smaller than 22 px
@@ -114,7 +113,7 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
     expect(g.cy - g.r - 250).toBeGreaterThan(150);
     expect(g.cy - g.r - 250).toBeLessThan(260);
   });
-  it('fills the story’s safe area: title at the top, signature at the bottom, no empty band over 120 px', () => {
+  it('fills the story’s safe area: title at the top, the link at the bottom, no empty band over 120 px', () => {
     const L = postTextLayout({ ...base, format: 'story' }), g = POST_LAYOUT.story.globe;
     expect(L.headlineY - 100 * 0.8).toBeGreaterThanOrEqual(248);
     expect(L.headlineY - 100 * 0.8).toBeLessThan(270);
@@ -123,7 +122,7 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
     const bands = [
       g.cy - g.r - Number(L.bylineY),
       (L.statsY[0] - L.statsSize) - (g.cy + g.r),
-      (L.signatureY - 39 * 0.8) - L.subY,
+      (L.linkY - 30 * 0.8) - L.subY,
     ];
     for (const b of bands) { expect(b).toBeGreaterThan(0); expect(b).toBeLessThanOrEqual(120); }
     // the stats on one line, about 35 px
