@@ -13,7 +13,7 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 1),
+  const ctx = await browser.newContext({ viewport: { width: Number(process.env.VW || 390), height: Number(process.env.VH || 844) }, deviceScaleFactor: Number(process.env.DPR || 1),
     reducedMotion: process.env.REDUCED ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
@@ -131,6 +131,12 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
   if (/Spin|Pick in secret|Hell yes|Share more|Share our next stop|video/i.test(ending)) throw new Error('decisions or video words left on the ending');
   if (await page.locator('.w-share').count()) throw new Error('the top-right share icon should be gone');
   const hasNext = await page.locator('.w-next-stop').count();
+  if (hasNext) {
+    // nothing under Share Our World: the next stop ends above it, without scrolling
+    const [o, b] = await Promise.all(['.w-next-origin', '.w-actions .share-btn'].map(q => page.locator(q).boundingBox()));
+    console.log(`next stop ends at ${Math.round(o.y + o.height)}, Share Our World starts at ${Math.round(b.y)} (viewport ${await page.evaluate(() => innerHeight)})`);
+    if (o.y + o.height > b.y - 4 && Number(process.env.VH || 844) >= 640) throw new Error('the next stop is under Share Our World');
+  }
   if (hasNext) {
     const name = await page.locator('.w-next-name').textContent();
     console.log('our next stop:', name, '|', await page.locator('.w-next-origin').textContent(), '| label at', await page.locator('canvas.globe').getAttribute('data-label'));
