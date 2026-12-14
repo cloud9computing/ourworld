@@ -16,6 +16,13 @@ describe('the landing view (v17 section 1)', () => {
     expect(upperTwoThirds(s)).toBe(true);
     expect(india.filter(p => screenOf(v, p).d > 0.1).length).toBeGreaterThanOrEqual(5);
   });
+  it('Auckland with places round the Pacific (the case from a phone): the heart in the upper two-thirds, not on the lower edge', () => {
+    const pacific = ['Tokyo', 'Seoul', 'Kyoto', 'Hong Kong', 'Manila', 'Sydney', 'Vancouver', 'San Francisco', 'Los Angeles', 'Bali'].map(c);
+    const heart = c('Auckland'), v = landingView(heart, pacific), s = screenOf(v, heart);
+    expect(heartInView(s)).toBe(true);
+    expect(upperTwoThirds(s)).toBe(true);
+    expect(pacific.filter(p => screenOf(v, p).d > 0.05).length).toBeGreaterThanOrEqual(5);
+  });
   for (const n of ['Delhi', 'Reykjavik', 'Kyoto', 'Cape Town']) {
     it(`${n}: the heart in view`, () => {
       const heart = c(n), s = screenOf(landingView(heart, india), heart);

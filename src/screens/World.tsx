@@ -6,7 +6,7 @@ import type { City } from '../lib/places/index';
 import { markerSvg } from '../lib/shape/chart';
 import { heartSvg } from '../lib/shape/heart';
 import { Globe, WAVE_MS, type GlobeHandle } from '../components/Globe';
-import { CopyLinkButton, ShareButton, useWorldShare } from '../components/Share';
+import { ShareButton, useWorldShare } from '../components/Share';
 import type { PostOptions } from '../lib/post/render';
 import { stopOrigin } from '../lib/nextStop';
 import { landingView } from '../lib/shape/landing';
@@ -211,8 +211,6 @@ export function World({ names, states, next, together, round, land, centre, play
 
       <div className={`w-actions fade-${show(FINAL)}`} aria-hidden={!done}>
         <ShareButton s={share} label={copy.shareOurWorld} />
-        <CopyLinkButton link={share.link} />
-        <p className="w-ig-hint">{copy.instagramHint}</p>
         <div className="row foot-links">
           <button className="link" onClick={onList}>{copy.ourList}</button>
           <span className="dim" aria-hidden>·</span>

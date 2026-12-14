@@ -20,7 +20,7 @@ describe('copy review (v10 section 1)', () => {
   const sample = (v: unknown): string => typeof v === 'function' ? String((v as (...a: unknown[]) => unknown)('Aanya', 'Kabir', 'Goa')) : Array.isArray(v) ? v.join(' ') : String(v);
   it('speaks as the couple: no "you/your" for the two of them (v12 section 1)', () => {
     // lines for one named partner, prompts one partner asks the other, and the shared image's footer to friends
-    const ONE_PERSON = new Set(['invited', 'haveYouBeen', 'tapToSee', 'lovedPrompt', 'posterCta', 'yours', 'showYours', 'instagramHint']);
+    const ONE_PERSON = new Set(['invited', 'haveYouBeen', 'tapToSee', 'lovedPrompt', 'posterCta', 'yours', 'showYours']);
     for (const [k, v] of Object.entries(copy)) {
       if (ONE_PERSON.has(k)) continue;
       expect(sample(v), k).not.toMatch(/\b(you|your|you’re|you’ve|you’ll|you’d)\b/i);
