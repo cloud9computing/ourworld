@@ -21,7 +21,7 @@ const notify = () => { version++; listeners.forEach(l => l()); };
 export function videoKey(o: PostOptions): string {
   return JSON.stringify([o.format, o.names, o.showNames, o.showPlace, o.counts, o.link,
     o.markers.map(m => `${m.id}${m.state[0]}`).join(','), o.explore.map(e => `${e.place.id}${e.went ? 'w' : ''}${e.bothDream ? 'b' : ''}`).join(','),
-    o.next?.id]);
+    o.next?.place.id, o.next?.state, o.next?.bothDream]);
 }
 
 function resolution(): number | undefined {

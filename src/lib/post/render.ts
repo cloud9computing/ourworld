@@ -4,7 +4,7 @@ import { LOOK } from '../shape/chart';
 import { loadCanvasFonts, loadFontCss } from '../assets';
 import type { City } from '../places/index';
 import type { ExploreEntry } from '../explore';
-import { postHighlight, placeName, statsParts, type Counts } from './content';
+import { postHighlight, placeName, statsParts, type Counts, type PostStop } from './content';
 import { FPS, LOOP_S, POST_LAYOUT, POST_SIZE, postScene, postView, projector, LABEL_SIZE, type PostFormat, type PostMarker, type View } from './scene';
 import { postTextSvg, type Measure } from './text';
 import { drawHeart } from '../shape/heart';
@@ -13,7 +13,7 @@ export type PostOptions = {
   format: PostFormat; names: [string, string]; showNames: boolean; showPlace: boolean;
   markers: PostMarker[]; counts: Counts; explore: ExploreEntry[];
   /** Our next stop, picked by Our World (v16): the heart on the globe and the highlight. None: no highlight. */
-  next?: City;
+  next?: PostStop;
   isAmbiguous: (c: City) => boolean; land: ArrayLike<number>; link: string;
 };
 
@@ -53,7 +53,7 @@ function canvasMeasure(): Measure {
 
 export async function postAssets(o: PostOptions, embedFonts = true): Promise<PostAssets> {
   const [fontCss] = await Promise.all([embedFonts ? loadFontCss() : Promise.resolve(undefined), loadCanvasFonts()]);
-  const hl = postHighlight({ next: o.next, showPlace: o.showPlace, isAmbiguous: o.isAmbiguous });
+  const hl = postHighlight({ next: o.next, showPlace: o.showPlace, showNames: o.showNames, names: o.names, isAmbiguous: o.isAmbiguous });
   const text = await loadImage(postTextSvg({ format: o.format, names: o.names, showNames: o.showNames, stats: statsParts(o.counts),
     highlight: hl && { line: hl.line, sub: hl.sub }, link: o.link, fontCss, measure: canvasMeasure() }));
   // our next stop is the one marker with a label (and the heart, even when place names are hidden)
@@ -69,7 +69,7 @@ const BAND = [0.16, 0.24, 0.32, 0.4].map(a => `rgba(244,240,232,${a})`);
 
 /** One frame of the post at time t (seconds into the loop). */
 export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number) {
-  const { w: W, h: H } = POST_SIZE[A.o.format], g = POST_LAYOUT[A.o.format].globe, k = g.r / 380;
+  const { w: W, h: H } = POST_SIZE[A.o.format], g = POST_LAYOUT[A.o.format].globe, k = g.r / 410;
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(A.text, 0, 0, W, H);
   const sc = postScene({ markers: A.o.markers, view: A.view, globe: g, focusId: A.focusId, label: A.label }, t);
@@ -100,42 +100,61 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
     gr.addColorStop(0, `rgba(255,46,126,${alpha})`); gr.addColorStop(1, 'rgba(255,46,126,0)');
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   };
+  // v17: markers about 1.5 to 2 times their in-app size: ✦ about 26 px across, rings about 22 px, the heart about
+  // 40 px with its glow
   for (const m of [...sc.items].sort((u, v) => Number(u.focus) - Number(v.focus))) {
-    const s = (m.focus ? 1.5 : 1) * k, fade = 0.55 + 0.45 * m.depth;
+    const fade = 0.6 + 0.4 * m.depth;
     ctx.globalAlpha = fade;
     if (m.focus) {
-      glowDisc(m.x, m.y, 40 * k, 0.3 + 0.3 * sc.pulse);
-      ctx.globalAlpha = 0.4; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 1.6 * k;
-      for (const rr of [24, 34]) { ctx.beginPath(); ctx.arc(m.x, m.y, rr * k * (1 + 0.06 * sc.pulse), 0, Math.PI * 2); ctx.stroke(); }
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = sc.heartShown;
+      glowDisc(m.x, m.y, 46 * k, 0.32 + 0.3 * sc.pulse);
+      ctx.globalAlpha = 0.45 * sc.heartShown; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 2 * k;
+      for (const rr of [28, 40]) { ctx.beginPath(); ctx.arc(m.x, m.y, rr * k * (1 + 0.06 * sc.pulse), 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = sc.heartShown;
       // the glints twinkle on the glow's beat (both every 2 seconds), so the loop stays seamless
-      drawHeart(ctx, m.x, m.y, 14 * k, t);
+      drawHeart(ctx, m.x, m.y, 17 * k, t);
       continue;
     }
     if (m.state === 'together') {
-      glowDisc(m.x, m.y, 16 * s, 0.6 * m.glow);
-      const r = 9 * s, b = r * 0.24;
+      glowDisc(m.x, m.y, 22 * k, 0.6 * m.glow);
+      const r = 13 * k, b = r * 0.24;
       ctx.fillStyle = '#fff'; ctx.beginPath();
       ctx.moveTo(m.x, m.y - r); ctx.lineTo(m.x + b, m.y - b); ctx.lineTo(m.x + r, m.y); ctx.lineTo(m.x + b, m.y + b);
       ctx.lineTo(m.x, m.y + r); ctx.lineTo(m.x - b, m.y + b); ctx.lineTo(m.x - r, m.y); ctx.lineTo(m.x - b, m.y - b); ctx.closePath(); ctx.fill();
     } else {
-      const r = 8 * s;
-      ctx.fillStyle = LOOK.frameFill; ctx.beginPath(); ctx.arc(m.x, m.y, r + 2 * s, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 2.6 * s; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, Math.PI * 2); ctx.stroke();
-      if (m.state === 'one') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(m.x, m.y, 3.4 * s, 0, Math.PI * 2); ctx.fill(); }
+      const r = 9.5 * k;
+      ctx.fillStyle = LOOK.frameFill; ctx.beginPath(); ctx.arc(m.x, m.y, r + 2.5 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, Math.PI * 2); ctx.stroke();
+      // ◉: a white centre dot, as in the app and the legend
+      if (m.state === 'one') { ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(m.x, m.y, 4 * k, 0, Math.PI * 2); ctx.fill(); }
     }
   }
   ctx.globalAlpha = 1;
   ctx.restore();
 
   // the one label, a pill beside the heart, clear of every other marker
-  if (sc.label) {
-    const { x0, y0, w, h } = sc.label.box;
+  const pill = (x0: number, y0: number, w: number, h: number, text: string, alpha: number, heart = false) => {
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(11,10,18,.9)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, h / 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,46,126,.75)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.font = `600 ${LABEL_SIZE}px "Post Sans", Inter, sans-serif`;
-    ctx.fillStyle = LOOK.cream; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(sc.label.text, x0 + w / 2, y0 + h / 2 + 1);
+    ctx.fillStyle = LOOK.cream; ctx.textBaseline = 'middle';
+    if (heart) {
+      // the fixed note: a small heart, then the name
+      const hr = LABEL_SIZE * 0.36, tw = ctx.measureText(text).width, x = x0 + (w - (hr * 2 + 10 + tw)) / 2;
+      ctx.globalAlpha = alpha; drawHeart(ctx, x + hr, y0 + h / 2 + 1, hr, 0, { still: true, alpha, sparkle: false });
+      ctx.globalAlpha = alpha; ctx.fillStyle = LOOK.cream; ctx.textAlign = 'left'; ctx.fillText(text, x + hr * 2 + 10, y0 + h / 2 + 1);
+    } else { ctx.textAlign = 'center'; ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 1); }
+    ctx.globalAlpha = 1;
+  };
+  if (sc.label) pill(sc.label.box.x0, sc.label.box.y0, sc.label.box.w, sc.label.box.h, sc.label.text, Math.min(1, (sc.heartShown - 0.5) * 4));
+  // while the heart is round the back: a fixed "♥ place" note beside the globe, fading the other way
+  // (a crossfade with the label at the same moment, so the two never show together)
+  const note = Math.min(1, Math.max(0, (0.5 - sc.heartShown) * 4));
+  if (A.label && note > 0) {
+    ctx.font = `600 ${LABEL_SIZE}px "Post Sans", Inter, sans-serif`;
+    const w = ctx.measureText(A.label).width + LABEL_SIZE * 0.72 + 10 + 40, h = LABEL_SIZE + 22;
+    pill(Math.min(W - 40 - w, g.cx + g.r * 0.62), g.cy - g.r - h / 2 + 30 * k, w, h, A.label, note, true);
   }
 }
 

@@ -9,7 +9,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:4173';
 const TIER = process.env.TIER || '3–7 years';
 const OUT = process.argv[2] || 'e2e-out';
 fs.mkdirSync(OUT, { recursive: true });
-const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', 'Istanbul', 'Reykjavik', 'Hanoi', 'Cape Town'];
+const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', 'Istanbul', 'Reykjavik', 'Hanoi', 'Cape Town'];
 
 (async () => {
   const browser = await chromium.launch();
@@ -31,7 +31,10 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
       if (kinds.size > 1) throw new Error('Can’t share empty message');
       window.__shared = [...(window.__shared || []), data.files.map(f => f.name).join('+')];
       window.__files = data.files;
+      window.__text = data.text;
     };
+    // v17 section 5: the link goes on the clipboard in the same tap, before the share sheet
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__clip = [...(window.__clip || []), t]; } } });
   });
 
   await page.goto(`${BASE}/#single`);
@@ -54,6 +57,9 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
     await page.waitForTimeout(800);
   }
   while (!(await page.getByRole('button', { name: 'Seal my answers' }).isVisible().catch(() => false))) {
+    // a chapter card can come between the questions
+    const chapter = page.getByText('Tap to continue');
+    if (await chapter.isVisible().catch(() => false)) { await chapter.click(); await page.waitForTimeout(500); continue; }
     await page.getByRole('button', { name: 'Skip' }).click();
     await page.waitForTimeout(300);
   }
@@ -174,6 +180,17 @@ const MINE = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris',
   if (process.env.SHARE) {
     const saved = await page.evaluate(async () => { const f = window.__files[0]; const b = new Uint8Array(await f.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return { name: f.name, data: btoa(s) }; });
     fs.writeFileSync(path.join(OUT, `shared-${saved.name}`), Buffer.from(saved.data, 'base64'));
+    const { text, clip } = await page.evaluate(() => ({ text: window.__text, clip: window.__clip }));
+    console.log('caption:', JSON.stringify(text), 'clipboard:', clip);
+    if (!/^This is our world 💖 (Next stop: .+, .+\.\n)?Make yours: https?:\/\/\S+\/s$/.test(text)) throw new Error('the caption goes with the video');
+    if (!clip?.length || clip[0] !== text.split('Make yours: ')[1]) throw new Error('the link is copied in the same tap');
+    if (/Ravi|Sam|game=|#/.test(clip[0])) throw new Error('no names or identifiers in the link');
+    // Copy link: "Copied" for a moment
+    const cl = page.getByRole('button', { name: 'Copy link' });
+    await cl.click();
+    await page.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 2000 });
+    await page.getByRole('button', { name: 'Copy link' }).waitFor({ timeout: 4000 });
+    if (!(await page.getByText('On Instagram, paste it as a link sticker.').isVisible())) throw new Error('the Instagram hint');
   }
   if (/video|ready|image/i.test(await page.locator('main.ending').innerText())) throw new Error('no words about the video');
   await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });

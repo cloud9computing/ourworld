@@ -104,9 +104,8 @@ export const copy = {
   // v14: the shared post, for friends who have never played
   postHeadline: 'This is Our World',
   postTogether: (n: number) => (n === 1 ? '1 place together' : `${n} together`),
-  postToShow: (n: number) => `${n} to show each other`,
+  postToShowCount: (n: number) => `${n} to show each other`,
   postSomeday: (n: number) => `${n} someday`,
-  postCta: 'Make yours · a 10-minute game for two',
   save: 'Save',
   // v15 section 2: the opening
   soFarTitle: 'Our World, so far',
@@ -122,13 +121,24 @@ export const copy = {
   // v15 section 7: the story pack
   playAgain: 'Play again',
   // v16: the self-playing ending
-  byOurWorld: 'picked by Our World',
   ourNextStop: 'Our next stop',
   globePicking: 'The globe is picking our next stop…',
   wrappingUp: 'Wrapping up Our World…',
   dreamWeShare: 'A dream we share',
   toShowOther: (who: string, other: string) => `${who}’s to show ${other}`,
   onSomeday: (who: string) => `On ${who}’s someday list`,
+  // v17: the shared post's origin line (lowercase), with names hidden too, its signature and the share's caption
+  postDreamShare: 'a dream we share',
+  postToShow: (who: string, other: string) => `${who}’s to show ${other}`,
+  postOnSomeday: (who: string) => `on ${who}’s someday list`,
+  postShowingHidden: 'one of us is showing the other',
+  postSomedayHidden: 'on one of our someday lists',
+  signature: 'Our World',
+  captionNext: (place: string, origin: string, url: string) => `This is our world 💖 Next stop: ${place}, ${origin}.\nMake yours: ${url}`,
+  captionPlain: (url: string) => `This is our world 💖 Make yours: ${url}`,
+  copyLink: 'Copy link',
+  copied: 'Copied',
+  instagramHint: 'The link is copied when you share. On Instagram, paste it as a link sticker.',
   postNext: (place: string) => `Next stop: ${place}`,
   seeOurWorld: 'See Our World',
   nextStop: 'Next stop:',

@@ -31,7 +31,7 @@ export const glintAlpha = (phase: number, t: number, still = false) =>
 const shine = (x: number, y: number, r: number) => ({ cx: x - r * 0.45, cy: y - r * 0.45, rx: r * 0.2, ry: r * 0.13 });
 
 /** The heart on a canvas, with its sparkle. `beat` (0..1) is the one heartbeat pulse when the globe lands. */
-export function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, o: { still?: boolean; beat?: number; alpha?: number } = {}) {
+export function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, o: { still?: boolean; beat?: number; alpha?: number; sparkle?: boolean } = {}) {
   const a0 = ctx.globalAlpha, a = o.alpha ?? 1;
   const b = o.beat !== undefined && o.beat < 1 ? 1 + 0.28 * Math.sin(Math.PI * o.beat) : 1;
   const R = r * b;
@@ -42,7 +42,7 @@ export function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, r
   const s = shine(x, y, R);
   ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(s.cx, s.cy, s.rx, s.ry, -0.6, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = GLINT; ctx.fillStyle = GLINT; ctx.lineCap = 'round';
-  for (const g of GLINTS) {
+  if (o.sparkle !== false) for (const g of GLINTS) {
     ctx.globalAlpha = a0 * a * glintAlpha(g.phase, t, o.still);
     const gx = x + g.x * r, gy = y + g.y * r, gs = g.s * r;
     if (g.kind === 'dot') { ctx.beginPath(); ctx.arc(gx, gy, Math.max(1, gs), 0, Math.PI * 2); ctx.fill(); continue; }
