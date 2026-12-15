@@ -80,6 +80,9 @@ form { display: grid; gap: 18px; }
 .loop { position: relative; width: min(78vw, 320px); aspect-ratio: 1; align-self: center; }
 .landing { justify-content: center; gap: 14px; }
 .landing-title { font-size: clamp(38px, 10.4vw, 58px); line-height: 1.02; text-wrap: balance; }
+/* "Our World" as the brand, the rest of the sentence under it, smaller */
+.lt-brand { display: block; font-size: clamp(52px, 15vw, 72px); line-height: 1; }
+.lt-tagline { display: block; margin-top: 6px; font-size: clamp(22px, 6.2vw, 30px); line-height: 1.2; color: var(--ink); opacity: .78; }
 .landing .loop { width: min(84vw, 340px); margin: 18px 0; }
 /* the landing loop (v18): two secret globes come together into Our World, and the heart lands on our next stop */
 .landing-loop { position: absolute; inset: 0; pointer-events: none; }

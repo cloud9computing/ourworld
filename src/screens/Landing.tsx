@@ -11,7 +11,9 @@ export function Landing({ land, status, share, onStart, onScanInvite, onContinue
   return (
     <main className="screen landing">
       <p className="eyebrow center">{copy.landingEyebrow}</p>
-      <h1 className="display center landing-title">{copy.landingTitle}</h1>
+      <h1 className="display center landing-title">
+        <span className="lt-brand">{copy.landingBrand}</span> <span className="lt-tagline">{copy.landingTagline}</span>
+      </h1>
       <div className="loop">{land && <LandingLoop land={land} />}</div>
       <p className="lede center">{share ? copy.shareLine : copy.landingLine}</p>
       {status === 'none' && <button className="primary" onClick={onStart}>{copy.landingStart}</button>}
