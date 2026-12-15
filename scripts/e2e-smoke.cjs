@@ -50,7 +50,7 @@ async function answerAll(page, cities, shots) {
 
   // F1–F3: Ravi starts and shows the invite
   await ravi.goto(BASE);
-  await ravi.locator('.loop svg').first().waitFor();
+  await ravi.locator('.loop canvas').first().waitFor();
   await ravi.waitForTimeout(1500);
   await shot(ravi, '01-landing.png');
   // v5: the landing headline wraps to no more than two lines at 390 px
