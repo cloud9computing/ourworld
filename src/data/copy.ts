@@ -10,7 +10,7 @@ export const copy = {
   landingTitle: 'Our world is bigger than we think.',
   // the landing's heading: the brand as a wordmark, then the rest of the sentence on its own line, smaller
   landingBrand: 'Our World',
-  landingTagline: 'is bigger than we think.',
+  landingTagline: 'is bigger than we think',
   landingLine: 'Twelve questions each, answered in secret. Then swap and see how much is still waiting to be explored.',
   shareLine: 'A 10-minute game for two. No sign-up.',
   joinRule3: 'Swap codes and discover what’s waiting in each other’s worlds.',
