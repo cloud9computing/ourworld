@@ -1,8 +1,5 @@
-import { useMemo } from 'react';
 import { copy } from '../data/copy';
-import { buildWorld } from '../lib/shape/world';
-import { SAMPLE_A, SAMPLE_B } from '../data/sample';
-import { Chart } from '../components/Chart';
+import { LandingLoop } from '../components/LandingLoop';
 
 export type GameStatus = 'none' | 'playing' | 'finished';
 
@@ -11,18 +8,13 @@ export function Landing({ land, status, share, onStart, onScanInvite, onContinue
   land: ArrayLike<number> | null; status: GameStatus; share?: boolean;
   onStart: () => void; onScanInvite: () => void; onContinue: () => void; onPoster: () => void; onClear: () => void;
 }) {
-  const model = useMemo(() => buildWorld({ name: 'A', visited: SAMPLE_A, dreams: [] }, { name: 'B', visited: SAMPLE_B, dreams: [] }), []);
   return (
     <main className="screen landing">
       <p className="eyebrow center">{copy.landingEyebrow}</p>
-      <h1 className="display center landing-title">{copy.landingTitle}</h1>
-      <div className="loop" aria-label="Two silver shapes slide together into one pink shape" role="img">
-        {land && <>
-          <Chart className="loop-a" model={model} land={land} mode="a" dreams={false} label="" />
-          <Chart className="loop-b" model={model} land={land} mode="b" dreams={false} label="" />
-          <Chart className="loop-ours" model={model} land={land} mode="ours" dreams={false} label="" />
-        </>}
-      </div>
+      <h1 className="display center landing-title">
+        <span className="lt-brand">{copy.landingBrand}</span> <span className="lt-tagline">{copy.landingTagline}</span>
+      </h1>
+      <div className="loop">{land && <LandingLoop land={land} />}</div>
       <p className="lede center">{share ? copy.shareLine : copy.landingLine}</p>
       {status === 'none' && <button className="primary" onClick={onStart}>{copy.landingStart}</button>}
       {status === 'playing' && <>

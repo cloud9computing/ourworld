@@ -38,6 +38,8 @@ export type GlobeHandle = {
   land: (to: LandingView, ms: number) => Promise<void>;
   /** v16: straight to the landed view (a tap skips the ending; coming back from Our list). */
   face: (to: LandingView) => void;
+  /** A slow turn the shortest way round to this view, easing out (the landing page's loop). */
+  turn: (to: LandingView, ms: number) => void;
   /** Turn and zoom in until this place is centred (v13: the globe behind a result card). */
   focus: (id: number, ms?: number, zoom?: number) => Promise<void>;
 };
@@ -416,6 +418,19 @@ export const Globe = forwardRef<GlobeHandle, {
           return t < 1;
         };
       }),
+      turn: (to, ms) => {
+        const v = view.current; v.idle = false; v.vLon = 0; v.vLat = 0;
+        if (reduceMotion()) { anim.current = null; v.lon = to.lon; v.lat = to.lat; v.zoom = to.zoom; return; }
+        let s0 = to.lon - v.lon;
+        while (s0 > Math.PI) s0 -= 2 * Math.PI;
+        while (s0 < -Math.PI) s0 += 2 * Math.PI;
+        const from = { lat: v.lat, lon: v.lon, zoom: v.zoom }, t0 = performance.now();
+        anim.current = now => {
+          const t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 2);
+          v.lon = from.lon + s0 * e; v.lat = from.lat + (to.lat - from.lat) * e; v.zoom = from.zoom + (to.zoom - from.zoom) * e;
+          return t < 1;
+        };
+      },
       face: to => { const v = view.current; anim.current = null; v.idle = false; v.vLon = 0; v.vLat = 0; v.lon = to.lon; v.lat = to.lat; v.zoom = to.zoom; },
       burst: id => { bursts.current.push({ id, t0: performance.now() }); },
       tour: (ms, onLit) => new Promise<void>(resolve => {
