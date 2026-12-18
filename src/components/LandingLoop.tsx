@@ -1,8 +1,9 @@
-// The landing page's loop: the whole game in ten seconds, on the same globe the couple gets at the end.
+// The landing page's animation: the whole game in about seven seconds, on the same globe the couple gets at the end.
+// It plays once and stays on its last frame.
 //   0-3 s   two small globes side by side, each with its own grey pins: our answers, given in secret
 //   3-5 s   they slide together into one globe, and a wave lights the pins up as ✦ ◉ ○
-//   5-10 s  the globe turns to our next stop: the heart lands, labelled "Our next stop", then it all fades and repeats
-// The CSS animation sets the stage (positions, fades); each time it starts over, the globes are reset to match.
+//   5-7 s   the globe turns to our next stop and the heart lands, labelled "Our next stop"; it stays there
+// The CSS animation sets the stage (positions, fades); the globes are turned to match.
 // With reduced motion: just the last frame, one globe with its markers and the heart.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe, fitView, type GlobeHandle, type GlobePin } from './Globe';
@@ -10,7 +11,6 @@ import { copy } from '../data/copy';
 import { SAMPLE_NEXT, SAMPLE_WORLD } from '../data/sample';
 import { landingView } from '../lib/shape/landing';
 
-export const LOOP_MS = 10_000;
 /** When, in each loop, the pins light up and the heart lands. */
 const WAVE_AT = 4300, HEART_AT = 6700;
 const D = Math.PI / 180;
@@ -38,7 +38,7 @@ export function LandingLoop({ land }: { land: ArrayLike<number> }) {
   const [heart, setHeart] = useState<{ id: number; label: string; at: number }>();
   const timers = useRef<number[]>([]);
 
-  // one loop: put every globe back where it starts, then turn them slowly into place
+  // put every globe where it starts, then turn them slowly into place
   const run = () => {
     timers.current.forEach(clearTimeout);
     const t0 = performance.now();
@@ -72,8 +72,7 @@ export function LandingLoop({ land }: { land: ArrayLike<number> }) {
     <div className="landing-loop" role="img" aria-label={label}>
       <div className="ll-a"><Globe ref={a} land={land} pins={pinsA} intro="still" locked mini={1.4} onPick={noop} onTapEmpty={noop} label="" /></div>
       <div className="ll-b"><Globe ref={b} land={land} pins={pinsB} intro="still" locked mini={1.4} onPick={noop} onTapEmpty={noop} label="" /></div>
-      {/* the stage's clock: every time this fade starts over, so does the loop */}
-      <div className="ll-ours" onAnimationIteration={run}>
+      <div className="ll-ours">
         <Globe ref={ours} land={land} pins={pinsOurs} wave={wave} heart={heart} intro="still" locked onPick={noop} onTapEmpty={noop} label="" />
       </div>
     </div>

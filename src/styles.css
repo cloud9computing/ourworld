@@ -84,17 +84,18 @@ form { display: grid; gap: 18px; }
 .lt-brand { display: block; font-size: clamp(52px, 15vw, 72px); line-height: 1; }
 .lt-tagline { display: block; margin-top: 6px; font-size: clamp(22px, 6.2vw, 30px); line-height: 1.2; color: var(--ink); opacity: .78; }
 .landing .loop { width: min(84vw, 340px); margin: 18px 0; }
-/* the landing loop (v18): two secret globes come together into Our World, and the heart lands on our next stop */
+/* the landing animation: two secret globes come together into Our World, and the heart lands on our next stop;
+   it plays once and holds the last frame */
 .landing-loop { position: absolute; inset: 0; pointer-events: none; }
 .landing-loop > div { position: absolute; inset: 0; display: flex; }
 .landing-loop .globe { cursor: default; touch-action: auto; }
-.ll-a { animation: llA 10s ease-in-out infinite; }
-.ll-b { animation: llB 10s ease-in-out infinite; }
-.ll-ours { animation: llOurs 10s ease-in-out infinite; }
+.ll-a { animation: llA 10s ease-in-out both; }
+.ll-b { animation: llB 10s ease-in-out both; }
+.ll-ours { animation: llOurs 10s ease-in-out both; }
 .landing-loop.still .ll-ours { animation: none; }
 @keyframes llA { 0% { transform: translateX(-25%) scale(.5); opacity: 0; } 4%, 30% { transform: translateX(-25%) scale(.5); opacity: 1; } 44% { transform: none; opacity: .8; } 50%, 100% { transform: none; opacity: 0; } }
 @keyframes llB { 0% { transform: translateX(25%) scale(.5); opacity: 0; } 4%, 30% { transform: translateX(25%) scale(.5); opacity: 1; } 44% { transform: none; opacity: .8; } 50%, 100% { transform: none; opacity: 0; } }
-@keyframes llOurs { 0%, 36% { opacity: 0; } 46%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes llOurs { 0%, 36% { opacity: 0; } 46%, 100% { opacity: 1; } }
 
 .join .rules { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 16px; }
 .rules li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; }
