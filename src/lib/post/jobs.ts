@@ -37,9 +37,12 @@ const blocked = () => hidden();
 let supported: Promise<boolean> | undefined;
 const canVideo = () => (supported ??= canMakeVideo());
 
+/** A video that fails is made again from the start, up to this many more times, once the app is in front again. */
+export const RETRIES = 2;
+
 async function work(j: Job) {
   if (!(await canVideo())) { j.failed = true; notify(); return; }
-  let res = resolution();
+  let res = resolution(), tries = 0;
   for (;;) {
     try {
       const blob = await postVideo(j.o, f => { j.progress = f; notify(); }, {
@@ -59,7 +62,16 @@ async function work(j: Job) {
       return;
     } catch (e) {
       if (e instanceof TooSlow) { res = 720; setResolution(720); j.progress = 0; continue; }
-      if (!j.cancelled) { j.failed = true; notify(); }
+      if (j.cancelled) return;
+      // Chrome on Android takes the phone's video encoder back from a page in the background (opening another app's
+      // share sheet is enough): start again from the first frame once we're in front, rather than give up on video
+      if (tries++ < RETRIES) {
+        j.progress = 0; notify();
+        while (blocked() && !j.cancelled) await sleep(150);
+        await sleep(300);
+        continue;
+      }
+      j.failed = true; notify();
       return;
     }
   }
