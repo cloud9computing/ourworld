@@ -183,15 +183,17 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     const { text, clip } = await page.evaluate(() => ({ text: window.__text, clip: window.__clip }));
     console.log('caption:', JSON.stringify(text), 'clipboard:', clip);
     if (!/^This is our world 💖 (Next stop: .+, .+\.\n)?Make yours: https?:\/\/\S+\/s$/.test(text)) throw new Error('the caption goes with the video');
-    if (!clip?.length || clip[0] !== text.split('Make yours: ')[1]) throw new Error('the link is copied in the same tap');
-    if (/Ravi|Sam|game=|#/.test(clip[0])) throw new Error('no names or identifiers in the link');
+    // nothing on the clipboard: on Android that brings up the system's own "copied" bubble, with its own share button
+    if (clip?.length) throw new Error('sharing should not copy anything');
+    if (/Ravi|Sam|game=|#/.test(text)) throw new Error('no names or identifiers in the link');
     if (await page.getByRole('button', { name: 'Copy link' }).count()) throw new Error('no Copy link button');
   }
   if (/video|ready|image/i.test(await page.locator('main.ending').innerText())) throw new Error('no words about the video');
   await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });
 
   // WRAP=1: the video not ready yet when we tap (held back here): the button fills as it wraps up, reads "Share Our
-  // World" again once it's done (a second tap shares it), and after 10 seconds the still image goes instead
+  // World" again once it's done (a second tap shares it); only when the video stops moving for 20 seconds does the
+  // still image take its place, for the next tap (nothing is shared without a tap)
   if (process.env.WRAP && !process.env.NOVIDEO) {
     const hold = () => page.evaluate(() => {
       const j = window.__videoJobs, key = [...j.done.keys()].pop();
@@ -215,14 +217,20 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     await shareBtn.click();
     await page.waitForFunction(n => window.__shared.length > n, n0);
     console.log('second tap shared:', await page.evaluate(() => window.__shared.at(-1)));
-    // ten seconds and still no video: the still image, without a word
+    // still moving after 12 seconds: still waiting for the video (a slow phone isn't switched to the image)
     await hold();
     await shareBtn.click();
-    await page.waitForTimeout(10800);
-    console.log('after 10 s:', await label(), await shareBtn.getAttribute('data-kind'), await page.evaluate(() => window.__shared.at(-1)));
-    if (await label() !== 'Share Our World') throw new Error('after 10 s the button should be back');
-    if (await page.evaluate(() => window.__shared.at(-1)) !== 'our-world.png') { await shareBtn.click(); await page.waitForTimeout(300); }
-    if (await page.evaluate(() => window.__shared.at(-1)) !== 'our-world.png') throw new Error('after 10 s the image should go instead');
+    for (let i = 0; i < 6; i++) { await page.waitForTimeout(2000); await page.evaluate(p => { const j = window.__videoJobs; j.jobs.ending.progress = p; j.notify(); }, 0.45 + i * 0.05); }
+    if (await label() !== 'Wrapping up Our World…') throw new Error('a video that is still moving should be waited for');
+    const n1 = await page.evaluate(() => window.__shared.length);
+    // then it stops moving: 20 seconds later the button is back, and the next tap shares the still image
+    await page.waitForTimeout(21000);
+    console.log('stalled:', await label(), await shareBtn.getAttribute('data-kind'));
+    if (await label() !== 'Share Our World' || await shareBtn.getAttribute('data-kind') !== 'image') throw new Error('a stalled video gives way to the image');
+    if (await page.evaluate(() => window.__shared.length) !== n1) throw new Error('nothing is shared without a tap');
+    await shareBtn.click();
+    await page.waitForFunction(n => window.__shared.length > n, n1);
+    if (await page.evaluate(() => window.__shared.at(-1)) !== 'our-world.png') throw new Error('after a stall the image should go instead');
     if (/video|ready/i.test(await page.locator('main.ending').innerText())) throw new Error('no words about the video');
     await release();
     console.log('fallback shared:', await page.evaluate(() => window.__shared));

@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { copy } from '../data/copy';
 import { postImage, type PostOptions } from '../lib/post/render';
 import { useVideo, videoKey } from '../lib/post/jobs';
 import { shareCaption } from '../lib/post/content';
 
-/** How long a tap waits for the video before the still image is shared instead (v16 section 7). */
-export const WAIT_MS = 10_000;
+/**
+ * Tapped before the video was ready: as long as the video keeps moving, the button keeps filling. Only when it hasn't
+ * moved for this long (or it failed) does the still image take its place, for the next tap: a phone only opens the
+ * share sheet straight after a tap, so nothing is ever shared without one.
+ */
+export const STALL_MS = 20_000;
 
 export function download(file: File) {
   const url = URL.createObjectURL(file);
@@ -29,27 +33,21 @@ async function shareFile(file: File, text: string, onError: (m: string) => void,
 }
 
 /**
- * Share Our World (v16 section 7): the video, made in the background, shared at once when it's ready. Not ready
- * yet: the button fills from left to right as it's wrapped up, then reads "Share Our World" again, and a second tap
- * opens the share sheet (a phone only opens it straight after a tap). After 10 seconds the still image is shared
- * instead, without a word. No video on this phone: the still image. Never a word about the video anywhere.
+ * Share Our World: the video, made in the background, shared at once when it's ready. Not ready yet: the button fills
+ * from left to right as it's wrapped up, then reads "Share Our World" again, and a second tap opens the share sheet
+ * (a phone only opens it straight after a tap). The video failed, or stopped moving for 20 seconds: the still image
+ * goes instead, on the next tap. No video on this phone: the still image. Never a word about the video anywhere.
+ * Nothing goes on the clipboard: on Android that brings up the system's own "copied" bubble with a share button of
+ * its own, which shares only the link (and takes us into the background, where the video stops).
  */
-/** v17 section 5: the link goes on the clipboard in the same tap, before the share sheet; silently skipped where it can't. */
-export function copyLink(url: string): Promise<boolean> {
-  try {
-    const p = navigator.clipboard?.writeText(url);
-    return p ? p.then(() => true, () => false) : Promise.resolve(false);
-  } catch { return Promise.resolve(false); }
-}
-
 export function useWorldShare(o: PostOptions | undefined, onShared?: () => void) {
   const video = useVideo(o);
   const key = o ? videoKey(o) : '';
   const [image, setImage] = useState<{ key: string; file: File } | null>(null);
   const [error, setError] = useState('');
-  // waiting: tapped before the video was ready (when); fallback: waited too long, the image goes instead
-  const [waiting, setWaiting] = useState<number | null>(null);
-  const [fallback, setFallback] = useState(false);
+  // waiting: tapped before the video was ready; stalled: the video stopped moving, the image goes instead
+  const [waiting, setWaiting] = useState(false);
+  const [stalled, setStalled] = useState(false);
   useEffect(() => {
     if (!o) return;
     let live = true;
@@ -57,38 +55,30 @@ export function useWorldShare(o: PostOptions | undefined, onShared?: () => void)
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // what's shown changed: start again
-  useEffect(() => { setWaiting(null); setFallback(false); }, [key]);
+  useEffect(() => { setWaiting(false); setStalled(false); }, [key]);
   const videoFile = useMemo(() => (video.state === 'ready' ? new File([video.blob], 'our-world.mp4', { type: 'video/mp4' }) : null), [video]);
   const imageFile = image?.key === key ? image.file : null;
-  // no video on this phone (or it failed): the image is the post
+  // no video on this phone (or it failed, after trying again): the image is the post
   const noVideo = video.supported === false || video.state === 'failed';
-  const file = videoFile ?? (noVideo || fallback ? imageFile : null);
+  const file = videoFile ?? (noVideo || stalled ? imageFile : null);
   const caption = o ? shareCaption(o, o.link) : '';
-  const latest = useRef({ imageFile, onShared, caption });
-  latest.current = { imageFile, onShared, caption };
 
-  // ten seconds after the tap and still no video: share the image instead (quietly back to the button if the phone
-  // won't open the share sheet without a fresh tap)
+  // while we wait: any movement in the video restarts the clock; 20 seconds without any, and the image takes over
+  const progress = video.state === 'making' ? video.progress : undefined;
   useEffect(() => {
-    if (waiting === null || videoFile) return;
-    const t = window.setTimeout(async () => {
-      setWaiting(null); setFallback(true);
-      const f = latest.current.imageFile;
-      if (f && await shareFile(f, latest.current.caption, () => undefined, true)) latest.current.onShared?.();
-    }, Math.max(0, waiting + WAIT_MS - Date.now()));
+    if (!waiting || videoFile || noVideo) return;
+    const t = window.setTimeout(() => { setStalled(true); setWaiting(false); }, STALL_MS);
     return () => window.clearTimeout(t);
-  }, [waiting, videoFile]);
-  // the video's done while we wait: back to "Share Our World", for the second tap
-  useEffect(() => { if (videoFile) setWaiting(null); }, [videoFile]);
+  }, [waiting, progress, videoFile, noVideo]);
+  // the video's done (or it can't be): back to "Share Our World", for the second tap
+  useEffect(() => { if (videoFile || noVideo) setWaiting(false); }, [videoFile, noVideo]);
 
   const share = async () => {
     setError('');
-    if (o) void copyLink(o.link);
-    if (!file) { if (waiting === null) setWaiting(Date.now()); return; }
+    if (!file) { setWaiting(true); return; }
     if (await shareFile(file, caption, setError)) onShared?.();
   };
-  const progress = waiting !== null && video.state === 'making' ? video.progress : waiting !== null ? 0 : undefined;
-  return { file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting !== null, progress, share, error };
+  return { file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting, progress: waiting ? progress ?? 0 : undefined, share, error };
 }
 
 /** The Share Our World button: a progress bar while the video is wrapped up (no other words about it). */
