@@ -5,7 +5,8 @@ import { loadCanvasFonts, loadFontCss } from '../assets';
 import type { City } from '../places/index';
 import type { ExploreEntry } from '../explore';
 import { postHighlight, placeName, statsParts, type Counts, type PostStop } from './content';
-import { FPS, LOOP_S, POST_LAYOUT, POST_SIZE, postScene, postView, projector, LABEL_SIZE, type PostFormat, type PostMarker, type View } from './scene';
+import { FPS, LOOP_S, POST_LAYOUT, POST_SIZE, motionAt, nameSize, postScene, postView, projector, LABEL_SIZE, type PostFormat, type PostMarker, type View } from './scene';
+import { coastline, detailDots, loadLandMask } from '../landMask';
 import { postTextSvg, type Measure } from './text';
 import { drawHeart } from '../shape/heart';
 
@@ -18,7 +19,9 @@ export type PostOptions = {
 };
 
 /** Everything a frame needs, worked out once: the text layer as an image, the view, the land as unit vectors. */
-export type PostAssets = { o: PostOptions; text: HTMLImageElement; view: View; focusId?: number; label?: string; land: Float32Array };
+export type PostAssets = { o: PostOptions; text: HTMLImageElement; view: View; focusId?: number; label?: string; land: Float32Array;
+  /** v18: a zoomed view's finer land (unit vectors), where it reaches (its middle and cos of its radius), its dot spacing and coastline. */
+  detail?: { xyz: Float32Array; c: [number, number, number]; cosR: number; step: number; coast?: Float32Array } };
 
 const landCache = new WeakMap<object, Float32Array>();
 function landVectors(land: ArrayLike<number>): Float32Array {
@@ -58,11 +61,30 @@ export async function postAssets(o: PostOptions, embedFonts = true): Promise<Pos
     highlight: hl && { line: hl.line, sub: hl.sub }, link: o.link, fontCss, measure: canvasMeasure() }));
   // our next stop is the one marker with a label (and the heart, even when place names are hidden)
   const focus = hl ? o.markers.find(m => m.id === hl.place.id) ?? o.markers.find(m => Math.abs(m.lat - hl.place.lat) < 0.5 && Math.abs(m.lon - hl.place.lon) < 0.5) : undefined;
+  const view = postView(o.markers, focus);
   return {
-    o, text, view: postView(o.markers, focus), focusId: focus?.id,
+    o, text, view, focusId: focus?.id,
     label: hl && o.showPlace ? placeName(hl.place, o.isAmbiguous) : undefined,
-    land: landVectors(o.land),
+    land: landVectors(o.land), detail: view.mode && view.mode !== 'world' ? await postDetail(view, POST_LAYOUT[o.format].globe.r) : undefined,
   };
+}
+
+/** v18 A2: finer land for a zoomed view, covering the post's circle and the drift either side. */
+async function postDetail(v: View, r: number): Promise<PostAssets['detail']> {
+  try {
+    const m = await loadLandMask(), D = Math.PI / 180, pxPerDeg = r * v.zoom * D;
+    const step = v.mode === 'close' ? Math.max(0.03, Math.min(0.1, 10 / pxPerDeg)) : 0.33;
+    const lat = v.lat / D, lon = v.lon / D, radius = Math.min(70, (r / pxPerDeg) * (1 + (v.k ?? 0)) * 1.1 + (v.amp ?? 0) / D + 1);
+    const ll = detailDots(m, { lat, lon }, radius, step), xyz = new Float32Array((ll.length / 2) * 3);
+    for (let i = 0, j = 0; i < ll.length; i += 2, j += 3) {
+      const lo = ll[i] * D, la = ll[i + 1] * D;
+      xyz[j] = Math.cos(la) * Math.cos(lo); xyz[j + 1] = Math.cos(la) * Math.sin(lo); xyz[j + 2] = Math.sin(la);
+    }
+    const c: [number, number, number] = [Math.cos(lat * D) * Math.cos(lon * D), Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D)];
+    return { xyz, c, cosR: Math.cos(radius * D), step, coast: v.mode === 'close' ? coastline(m, { lat, lon }, radius) : undefined };
+  } catch {
+    return undefined; // the coarse land still shows
+  }
 }
 
 const BAND = [0.16, 0.24, 0.32, 0.4].map(a => `rgba(244,240,232,${a})`);
@@ -82,17 +104,43 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
   ctx.save(); ctx.beginPath(); ctx.arc(g.cx, g.cy, g.r - 1, 0, Math.PI * 2); ctx.clip();
 
   // land for the whole planet, never fading out entirely, so every marker sits on visible land
-  const p = projector(A.view, sc.spin, g), a = A.land, dot = Math.max(2.2, (g.r * A.view.zoom) / 165);
-  const bands: number[][] = [[], [], [], []];
-  for (let i = 0; i < a.length; i += 3) {
-    const [x, y, d] = p(a[i], a[i + 1], a[i + 2]);
-    if (d <= 0.02) continue;
-    bands[d >= 0.75 ? 3 : (d * 4) | 0].push(x, y);
+  const { tilt } = motionAt(t, A.view);
+  const p = projector({ ...A.view, lat: A.view.lat + tilt }, sc.spin, g), det = A.detail, zoomed = !!A.view.mode && A.view.mode !== 'world';
+  const landDots = (a: Float32Array, dot: number, skip?: NonNullable<PostAssets['detail']>) => {
+    const bands: number[][] = [[], [], [], []];
+    for (let i = 0; i < a.length; i += 3) {
+      if (skip && a[i] * skip.c[0] + a[i + 1] * skip.c[1] + a[i + 2] * skip.c[2] > skip.cosR) continue;
+      const [x, y, d] = p(a[i], a[i + 1], a[i + 2]);
+      if (d <= 0.02) continue;
+      let b = d >= 0.75 ? 3 : (d * 4) | 0;
+      // v18: a zoomed view's dots fade towards the edge of the circle (and outside it there's nothing to draw)
+      if (zoomed) {
+        const e = Math.hypot(x - g.cx, y - g.cy) / g.r;
+        if (e > 1.01) continue;
+        b = Math.min(b, e < 0.6 ? 3 : e < 0.8 ? 2 : 1);
+      }
+      bands[b].push(x, y);
+    }
+    bands.forEach((pts, b) => {
+      ctx.fillStyle = BAND[b];
+      for (let j = 0; j < pts.length; j += 2) ctx.fillRect(pts[j] - dot / 2, pts[j + 1] - dot / 2, dot, dot);
+    });
+  };
+  landDots(A.land, Math.min(7, Math.max(2.2, (g.r * A.view.zoom) / 165)), det);
+  if (det) {
+    landDots(det.xyz, Math.max(2, Math.min(5, det.step * g.r * A.view.zoom * (Math.PI / 180) * 0.42)));
+    if (det.coast) {
+      // a thin coastline close up
+      const cs = det.coast, D = Math.PI / 180, v3 = (lon: number, lat: number) => [Math.cos(lat * D) * Math.cos(lon * D), Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D)] as const;
+      ctx.strokeStyle = 'rgba(244,240,232,.4)'; ctx.lineWidth = 2 * k; ctx.beginPath();
+      for (let i = 0; i < cs.length; i += 4) {
+        const a1 = p(...v3(cs[i], cs[i + 1])), b1 = p(...v3(cs[i + 2], cs[i + 3]));
+        if (a1[2] <= 0 || b1[2] <= 0) continue;
+        ctx.moveTo(a1[0], a1[1]); ctx.lineTo(b1[0], b1[1]);
+      }
+      ctx.stroke();
+    }
   }
-  bands.forEach((pts, b) => {
-    ctx.fillStyle = BAND[b];
-    for (let j = 0; j < pts.length; j += 2) ctx.fillRect(pts[j] - dot / 2, pts[j + 1] - dot / 2, dot, dot);
-  });
 
   // markers: ★ been together, ◉ to show each other, ○ someday; our next stop is the heart, inside its glow
   const glowDisc = (x: number, y: number, r: number, alpha: number) => {
@@ -131,6 +179,13 @@ export function drawPost(ctx: CanvasRenderingContext2D, A: PostAssets, t: number
   }
   ctx.globalAlpha = 1;
   ctx.restore();
+
+  // v18 A3: a zoomed view's names, on screen the whole loop
+  if (sc.names.length) {
+    ctx.font = `500 ${nameSize(g)}px "Post Sans", Inter, sans-serif`;
+    ctx.fillStyle = 'rgba(244,240,232,.85)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    for (const n of sc.names) ctx.fillText(n.text, n.x, n.y + n.h / 2 + 1);
+  }
 
   // the one label, a pill beside the heart, clear of every other marker. It shows only while the heart is in view:
   // round the back, no label anywhere (it comes back with the heart as the globe turns)

@@ -4,9 +4,9 @@ import type { City } from '../lib/places/index';
 import { cardCropSvg } from '../lib/shape/chart';
 
 /** v11 section 4: "ASK RAM" / "Who was there with you?" — the label says who to ask, so the prompt has no prefix. */
-export function PromptCard({ ask, text }: { ask: string; text: string }) {
+export function PromptCard({ ask, text, lead }: { ask: string; text: string; lead?: string }) {
   return (<div className="prompt-card">
-    <span className="prompt-label">{copy.askLabel(ask)}</span>
+    <span className="prompt-label">{lead ? `${lead} · ` : ''}{copy.askLabel(ask)}</span>
     <p className="prompt-text">{text}</p>
   </div>);
 }

@@ -30,6 +30,8 @@ export type Game = {
   went?: number[];
   /** Reveal cards kept with a heart for the story pack (v15 section 4), by step key. */
   hearts?: string[];
+  /** v18 B3: places opened in explore mode (city ids): the rest still glint. */
+  opened?: number[];
   /** Our next stop, picked by Our World once the swap is complete (v16 section 1); picked again only if its state changes. */
   nextStop?: { id: number; state: 'one' | 'neither' };
   /** Single-player mode (#single): a bot plays the partner. */

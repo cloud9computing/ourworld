@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LISTS, byId, type Act, type Tier } from './data/bank';
 import { loadIndex, type City, type CityIndex } from './lib/places/index';
 import { loadLand } from './lib/assets';
+import { loadLandMask, type LandMask } from './lib/landMask';
 import { selectQuestions } from './lib/game/select';
 import { answersLink, inviteLink, readLink, sharedLink, type Answer, type Invite as InviteData } from './lib/swap/codec';
-import { exploreList, placeStates, stateCounts, togetherPlaces } from './lib/explore';
+import { exploreList, placeStates, stateCounts } from './lib/explore';
 import { centreOf } from './lib/shape/fit';
 
 import { World, postMarkers } from './screens/World';
@@ -68,6 +69,10 @@ export function App() {
 
   useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the city list. Check your connection and reload.')); }, []);
   useEffect(() => { loadLand().then(setLand).catch(() => { /* the map is decoration until the reveal */ }); }, []);
+  // v18: the finer land for zoomed views, once the game is far enough along to need it
+  const [mask, setMask] = useState<LandMask | undefined>();
+  const wantMask = !!g?.partner;
+  useEffect(() => { if (wantMask && !mask) loadLandMask().then(setMask).catch(() => { /* the coarse land still shows */ }); }, [wantMask, mask]);
   useEffect(() => { window.scrollTo(0, 0); }, [view.kind]);
 
   const update = useCallback((next: Game) => { saveGame(next); setG(next); }, []);
@@ -186,6 +191,8 @@ export function App() {
   }
 
   const qAt = (i: number) => byId.get(g.questions[i])!;
+  // v15 section 4: a card kept for the story pack (the same heart on the reveal and in explore mode)
+  const toggleHeart = (key: string) => update({ ...g, hearts: (g.hearts ?? []).includes(key) ? (g.hearts ?? []).filter(k => k !== key) : [...(g.hearts ?? []), key] });
   const goAfter = (i: number) => {
     if (fromReview) { setFromReview(false); setView({ kind: 'review' }); return; }
     if (i + 1 >= g.questions.length) { setView({ kind: 'list', which: 'together' }); return; }
@@ -270,12 +277,14 @@ export function App() {
       const names: [string, string] = [people[0].name, people[1].name];
       if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
-        hearts={g.hearts ?? []} onHeart={key => update({ ...g, hearts: (g.hearts ?? []).includes(key) ? (g.hearts ?? []).filter(k => k !== key) : [...(g.hearts ?? []), key] })}
+        hearts={g.hearts ?? []} onHeart={toggleHeart}
         onAllColoured={() => setColouredGame(g.gameId)}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
         onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world' }); }} />;
       else if (view.kind === 'world') page = <World names={names} states={states} next={next}
-        together={stateArgs ? togetherPlaces(stateArgs) : []} round={g.round} land={land} centre={centre}
+        round={g.round} land={land} mask={mask} centre={centre}
+        opened={g.opened ?? []} hearts={g.hearts ?? []} onHeart={toggleHeart}
+        onOpen={id => { if (!(g.opened ?? []).includes(id)) update({ ...g, opened: [...(g.opened ?? []), id] }); }}
         play={endingPlayed !== g.gameId} onPlayed={() => setEndingPlayed(g.gameId)}
         post={post ?? undefined} isAmbiguous={index.isAmbiguous}
         onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} />;
