@@ -436,6 +436,10 @@ button.outline:active { border-color: var(--pink); }
 .share-btn { position: relative; overflow: hidden; }
 .share-btn > span { position: relative; }
 .share-btn.wrapping { background: rgba(255, 46, 126, .28); }
+/* ready for the second tap: one heartbeat */
+.share-btn.ready-beat { animation: readyBeat .9s ease-out 1; }
+@keyframes readyBeat { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 46, 126, .6); } 18% { transform: scale(1.05); } 36% { transform: scale(.98); } 54% { transform: scale(1.04); } 100% { transform: scale(1); box-shadow: 0 0 0 18px rgba(255, 46, 126, 0); } }
+@media (prefers-reduced-motion: reduce) { .share-btn.ready-beat { animation: none; } }
 .share-btn.wrapping::before { content: ''; position: absolute; inset: 0; width: var(--p, 0%); background: var(--pink); transition: width .25s linear; }
 /* the choreography: hidden until its moment, then a fade */
 .ending .fade-off { opacity: 0; visibility: hidden; }
