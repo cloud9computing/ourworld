@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { postImage, type PostOptions } from '../lib/post/render';
 import { useVideo, videoKey } from '../lib/post/jobs';
@@ -48,6 +48,14 @@ export function useWorldShare(o: PostOptions | undefined, onShared?: () => void)
   // waiting: tapped before the video was ready; stalled: the video stopped moving, the image goes instead
   const [waiting, setWaiting] = useState(false);
   const [stalled, setStalled] = useState(false);
+  // when the button last became ready for a second tap (for its heartbeat)
+  const [ready, setReady] = useState(0);
+  const tappedAt = useRef(0);
+  // does the browser still let us open the share sheet for the tap that started the wait?
+  const tapStillCounts = () => {
+    const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    return ua ? ua.isActive : Date.now() - tappedAt.current < 1000;
+  };
   useEffect(() => {
     if (!o) return;
     let live = true;
@@ -67,24 +75,39 @@ export function useWorldShare(o: PostOptions | undefined, onShared?: () => void)
   const progress = video.state === 'making' ? video.progress : undefined;
   useEffect(() => {
     if (!waiting || videoFile || noVideo) return;
-    const t = window.setTimeout(() => { setStalled(true); setWaiting(false); }, STALL_MS);
+    const t = window.setTimeout(() => { setStalled(true); setWaiting(false); setReady(Date.now()); }, STALL_MS);
     return () => window.clearTimeout(t);
   }, [waiting, progress, videoFile, noVideo]);
-  // the video's done (or it can't be): back to "Share Our World", for the second tap
-  useEffect(() => { if (videoFile || noVideo) setWaiting(false); }, [videoFile, noVideo]);
+  // the video's done (or it can't be) while we wait. If the browser still counts the tap (Chrome: about 5 seconds;
+  // Safari: hardly at all), the share sheet opens by itself. If not, the button reads "Share Our World" again and
+  // gives one heartbeat (and a short buzz), so the second tap is plain to see.
+  const latest = useRef({ caption, onShared });
+  latest.current = { caption, onShared };
+  useEffect(() => {
+    if (!(videoFile || noVideo)) return;
+    if (!waiting) return;
+    setWaiting(false);
+    const f = videoFile ?? imageFile;
+    if (f && tapStillCounts()) {
+      void shareFile(f, latest.current.caption, () => undefined, true).then(ok => { if (ok) latest.current.onShared?.(); else nudge(); });
+    } else nudge();
+    function nudge() { setReady(Date.now()); try { navigator.vibrate?.(30); } catch { /* no buzz here */ } }
+  }, [videoFile, noVideo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const share = async () => {
     setError('');
-    if (!file) { setWaiting(true); return; }
+    if (!file) { setWaiting(true); tappedAt.current = Date.now(); return; }
     if (await shareFile(file, caption, setError)) onShared?.();
   };
-  return { file, kind: videoFile ? 'video' as const : 'image' as const, wrapping: waiting, progress: waiting ? progress ?? 0 : undefined, share, error };
+  return { file, kind: videoFile ? 'video' as const : 'image' as const, ready, wrapping: waiting, progress: waiting ? progress ?? 0 : undefined, share, error };
 }
 
 /** The Share Our World button: a progress bar while the video is wrapped up (no other words about it). */
 export function ShareButton({ s, label, className = '' }: { s: ReturnType<typeof useWorldShare>; label: string; className?: string }) {
+  // one heartbeat when it's ready for the second tap (keyed, so it plays again each time)
+  const beat = s.ready && Date.now() - s.ready < 1500 ? ' ready-beat' : '';
   return (<>
-    <button className={`primary share-btn ${s.wrapping ? 'wrapping' : ''} ${className}`} aria-busy={s.wrapping}
+    <button key={s.ready} className={`primary share-btn ${s.wrapping ? 'wrapping' : ''}${beat} ${className}`} aria-busy={s.wrapping}
       style={s.wrapping ? { ['--p' as string]: `${Math.round((s.progress ?? 0) * 100)}%` } : undefined}
       onClick={() => void s.share()} data-kind={s.file ? s.kind : 'none'}>
       <span>{s.wrapping ? copy.wrappingUp : label}</span>

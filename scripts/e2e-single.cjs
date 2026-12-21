@@ -185,15 +185,16 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     if (!/^This is our world 💖 (Next stop: .+, .+\.\n)?Make yours: https?:\/\/\S+\/s$/.test(text)) throw new Error('the caption goes with the video');
     // nothing on the clipboard: on Android that brings up the system's own "copied" bubble, with its own share button
     if (clip?.length) throw new Error('sharing should not copy anything');
-    if (/Ravi|Sam|game=|#/.test(text)) throw new Error('no names or identifiers in the link');
+    if (/Ravi|Sam|game=|#/.test(text.split('Make yours: ')[1])) throw new Error('no names or identifiers in the link');
     if (await page.getByRole('button', { name: 'Copy link' }).count()) throw new Error('no Copy link button');
   }
   if (/video|ready|image/i.test(await page.locator('main.ending').innerText())) throw new Error('no words about the video');
   await page.screenshot({ path: path.join(OUT, 'single-04-shared.png') });
 
-  // WRAP=1: the video not ready yet when we tap (held back here): the button fills as it wraps up, reads "Share Our
-  // World" again once it's done (a second tap shares it); only when the video stops moving for 20 seconds does the
-  // still image take its place, for the next tap (nothing is shared without a tap)
+  // WRAP=1: the video not ready yet when we tap (held back here): the button fills as it wraps up. Ready within the
+  // browser's few seconds after the tap: the share sheet opens by itself. Later: "Share Our World" again, with a
+  // heartbeat, and a second tap shares it. Only when the video stops moving for 20 seconds does the still image take
+  // its place, for the next tap (nothing is shared without a tap)
   if (process.env.WRAP && !process.env.NOVIDEO) {
     const hold = () => page.evaluate(() => {
       const j = window.__videoJobs, key = [...j.done.keys()].pop();
@@ -203,6 +204,9 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
       j.notify();
     });
     const release = () => page.evaluate(() => { const j = window.__videoJobs; delete j.jobs.ending; j.done.set(window.__held.key, window.__held.blob); j.notify(); });
+    // page.evaluate counts as a tap in Chromium (it would renew the browser's few seconds), so a release that has to
+    // happen without one is scheduled in the page, from a timer
+    const releaseIn = ms => page.evaluate(ms => setTimeout(() => { const j = window.__videoJobs; delete j.jobs.ending; j.done.set(window.__held.key, window.__held.blob); j.notify(); }, ms), ms);
     const n0 = await page.evaluate(() => window.__shared.length);
     await hold();
     await shareBtn.click();
@@ -210,12 +214,24 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     console.log('wrapping:', await label(), '|', await shareBtn.getAttribute('style'));
     if (await label() !== 'Wrapping up Our World…' || !/--p: 40%/.test(await shareBtn.getAttribute('style'))) throw new Error('the button should fill as a progress bar');
     await page.screenshot({ path: path.join(OUT, 'single-04a-wrapping.png') });
+    // ready 1.5 s after the tap: the share sheet opens by itself
     await page.waitForTimeout(1500);
     await release();
-    await page.waitForFunction(() => document.querySelector('.w-actions .share-btn').textContent === 'Share Our World');
-    if (await page.evaluate(() => window.__shared.length) !== n0) throw new Error('the share sheet should wait for the second tap');
+    await page.waitForFunction(n => window.__shared.length > n, n0, { timeout: 3000 });
+    console.log('opened by itself:', await page.evaluate(() => window.__shared.at(-1)));
+    if (await page.evaluate(() => window.__shared.at(-1)) !== 'our-world.mp4') throw new Error('the video should be shared');
+    // ready 7 s after the tap (too late for the browser): the button comes back with a heartbeat; the second tap shares
+    const n2 = await page.evaluate(() => window.__shared.length);
+    await hold();
     await shareBtn.click();
-    await page.waitForFunction(n => window.__shared.length > n, n0);
+    await releaseIn(7000);
+    await page.waitForTimeout(7300);
+    await page.waitForFunction(() => document.querySelector('.w-actions .share-btn').textContent === 'Share Our World');
+    const beat = await page.evaluate(() => document.querySelector('.w-actions .share-btn').classList.contains('ready-beat'));
+    if (await page.evaluate(() => window.__shared.length) !== n2) throw new Error('too late: the share sheet should wait for the second tap');
+    if (!beat) throw new Error('the button should give a heartbeat when it is ready');
+    await shareBtn.click();
+    await page.waitForFunction(n => window.__shared.length > n, n2);
     console.log('second tap shared:', await page.evaluate(() => window.__shared.at(-1)));
     // still moving after 12 seconds: still waiting for the video (a slow phone isn't switched to the image)
     await hold();
