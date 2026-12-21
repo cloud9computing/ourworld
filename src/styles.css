@@ -471,3 +471,64 @@ button.outline:active { border-color: var(--pink); }
 .ending > :not(.w-stage) { flex: none; }
 .ending .w-next-swap { min-height: 64px; }
 .explore-list .next-tag { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--pink); margin-bottom: 2px; }
+
+/* v18 B1: the way into explore mode, and the ending fading out underneath it */
+.round { border-radius: 50%; display: grid; place-items: center; padding: 0; background: rgba(16, 13, 23, .82); border: 1px solid rgba(244, 240, 232, .22); color: var(--ink); cursor: pointer; }
+.round svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.w-expand { position: absolute; right: 2px; bottom: 2px; width: 34px; height: 34px; z-index: 2; animation: fadeIn .4s ease-out both; }
+.ending .w-globe .globe { cursor: default; }
+.ending.done .w-globe .globe { cursor: zoom-in; }
+.ending > * { transition: opacity .4s ease; }
+.ending.exploring > :not(.explore-mode) { opacity: 0; pointer-events: none; }
+
+/* v18 B2: explore mode, a full-screen globe with only ×, Take us somewhere and i over it */
+.explore-mode { position: fixed; inset: 0; z-index: 20; background: radial-gradient(120% 70% at 50% 40%, #1c0818 0%, #0b0610 50%, var(--bg) 80%);
+  animation: xmIn .4s ease-out both; overflow: hidden; text-align: left; }
+@keyframes xmIn { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+.xm-globe { position: absolute; inset: 0; display: flex; }
+.xm-globe .globe-wrap { flex: 1; }
+.xm-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; width: 40px; height: 40px; z-index: 3; }
+.xm-take { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3; height: 40px; padding: 0 16px 0 12px; border-radius: 20px;
+  display: flex; align-items: center; gap: 7px; background: rgba(16, 13, 23, .82); border: 1px solid rgba(255, 46, 126, .55); color: var(--ink); font-size: 14px; cursor: pointer; }
+.xm-take svg { fill: none; stroke: var(--pink); stroke-width: 2; stroke-linecap: round; }
+.xm-take:disabled svg { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.xm-info { position: absolute; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 34px; height: 34px; z-index: 3; font-family: var(--serif); font-style: italic; font-size: 19px; }
+.xm-hint { position: absolute; left: 50%; bottom: calc(66px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; margin: 0; padding: 9px 16px;
+  border-radius: 20px; background: rgba(16, 13, 23, .86); border: 1px solid rgba(244, 240, 232, .16); font-size: 13px; white-space: nowrap; color: #e2dce8;
+  animation: hintLife 6s ease both; pointer-events: none; }
+@keyframes hintLife { 0% { opacity: 0; } 8% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.xm-legend-veil { position: absolute; inset: 0; z-index: 4; }
+.xm-legend { position: absolute; right: 14px; bottom: calc(60px + env(safe-area-inset-bottom)); margin: 0; padding: 12px 16px; list-style: none; display: grid; gap: 9px;
+  border-radius: 14px; background: rgba(16, 13, 23, .94); border: 1px solid rgba(244, 240, 232, .16); font-size: 13px; animation: fadeIn .2s ease-out both; }
+.xm-legend li { display: flex; align-items: center; gap: 8px; }
+
+/* v18 B5: the place card and the merged list, a sheet over the bottom 40% or so */
+.xm-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 520px; margin: 0 auto; max-height: 62dvh; overflow-y: auto;
+  background: #100d17f5; border-top: 1px solid #3a2a40; border-radius: 22px 22px 0 0; padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
+  display: grid; gap: 6px; animation: slideUp .35s ease-out; }
+.xm-card { min-height: 40dvh; align-content: start; }
+.xm-card .heart { top: 8px; right: 8px; }
+.xm-next { display: flex; align-items: center; gap: 6px; margin: 0; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); }
+.xm-q { margin: 0; padding-right: 40px; font-family: var(--mono); font-size: 10.5px; line-height: 1.5; letter-spacing: .16em; text-transform: uppercase; color: var(--pink); }
+.xm-place { margin: 0; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 36px; line-height: 1.05; }
+.xm-country { font-size: 22px; color: var(--muted); }
+.xm-origin { margin: 0; font-size: 15px; color: #e2dce8; }
+.xm-also { margin: 0; font-size: 13px; color: var(--muted); }
+.xm-card .prompt-card { max-width: none; margin-top: 6px; }
+.xm-steps { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.xm-steps .link { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.xm-dots { display: flex; gap: 5px; }
+.xm-dots i { width: 5px; height: 5px; border-radius: 50%; background: #4a4058; }
+.xm-dots i.on { background: var(--pink); }
+.xm-list-title { margin: 0 0 4px; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 28px; }
+.xm-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.xm-list li button { width: 100%; text-align: left; display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: rgba(244, 240, 232, .04);
+  border: 1px solid rgba(244, 240, 232, .12); cursor: pointer; }
+.xm-list .xm-q { padding-right: 0; }
+.xm-list-place { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.xm-new { width: 6px; height: 6px; border-radius: 50%; background: #ffd1e3; box-shadow: 0 0 6px #ff2e7e; }
+@media (prefers-reduced-motion: reduce) { .explore-mode, .xm-sheet, .xm-hint { animation: none; } .xm-take:disabled svg { animation: none; } }
+/* v18 A2: a zoomed view's land runs to the frame's edge, so the frame fades out softly instead of ending square */
+.ending[data-mode='region'] .w-globe canvas, .ending[data-mode='close'] .w-globe canvas {
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 84%, transparent 100%); mask-image: radial-gradient(circle closest-side, #000 84%, transparent 100%); }

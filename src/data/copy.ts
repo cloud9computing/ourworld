@@ -144,6 +144,18 @@ export const copy = {
   kmFrom: (km: number, place: string) => `${(Math.round(km / 10) * 10).toLocaleString('en-US')} km from ${place}`,
   /** The prompt for a place from the "places you love" list, which has no question of its own. */
   lovedPrompt: 'What do you love about it?',
+  // v18: explore mode
+  exploreOpen: 'Explore Our World',
+  exploreClose: 'Back to Our World',
+  takeUsSomewhere: 'Take us somewhere',
+  exploreHint: 'Spin, zoom, and tap a place to hear its story',
+  exploreLegend: 'What the markers mean',
+  unasked: 'A question we haven’t asked yet',
+  alsoFrom: (q: string) => `Also: ${q}`,
+  placesHere: (name: string, n: number) => `${name} · ${n} places`,
+  placeWeveBeen: 'A place we’ve been together',
+  placeLoves: (who: string) => `A place ${who} loves`,
+  heartStory: 'Keep this place for our story',
   legendTogether: 'Been together',
   legendOne: 'To show each other',
   legendNeither: 'Someday',

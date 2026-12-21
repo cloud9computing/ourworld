@@ -289,11 +289,12 @@ async function answerAll(page, cities, shots) {
   await filters.nth(2).click();
   if ((await filters.evaluateAll(b => b.filter(x => x.getAttribute('aria-pressed') === 'true').length)) !== 0) throw new Error('tapping again should clear the filter');
   console.log('legend filters: on, switch, off');
-  // any marker opens its card, ★ included
-  await ravi.locator('.globe-pin[data-state="together"]').first().dispatchEvent('click');
-  await ravi.locator('.w-place').waitFor();
-  console.log('★ card:', (await ravi.locator('.w-place').innerText()).replace(/\n+/g, ' | '));
-  await ravi.keyboard.press('Escape');
+  // v18: any marker opens explore mode with its card, ★ included; back returns to the ending as it was
+  await ravi.locator('.w-globe .globe-pin[data-state="together"]').first().dispatchEvent('click');
+  await ravi.locator('.xm-card, .xm-list').first().waitFor();
+  console.log('★ card:', (await ravi.locator('.xm-sheet').innerText()).replace(/\n+/g, ' | '));
+  await ravi.goBack();
+  await ravi.locator('.explore-mode').waitFor({ state: 'detached' });
 
   // sharing straight from "This is our world": the share icon shares our world's video (made in the background), no
   // sheet. Headless Chromium can't share, so the same tap saves the file

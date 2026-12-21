@@ -69,8 +69,10 @@ export function alreadyShared(place: City, other: Person, questions: BankQuestio
   return nearAny(place, namedBy(other, questions));
 }
 
-type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean;
-  questionId?: number; ask: string; bothDream: boolean; been?: string };
+export type Source = { place: City; state: PlaceState; origin: string; posterOrigin: string; group: 1 | 2 | 3; order: number; isDream: boolean;
+  questionId?: number; ask: string; bothDream: boolean; been?: string;
+  /** v18: who named it (their role), and whether it came from a question or one of the lists. */
+  role?: 0 | 1; list?: boolean };
 
 export type StateArgs = { tier: Tier; questions: number[]; a: Person; b: Person; been: Record<string, boolean>; went: number[] };
 
@@ -119,7 +121,7 @@ function sources(args: StateArgs): Source[] {
         posterOrigin: sharedDream ? 'where we both want to go' : origin,
         group: sharedDream && state === 'neither' ? 1 : state === 'one' ? 2 : 3,
         questionId: q.id, ask: sharedDream ? 'each other' : owner.name, bothDream: sharedDream,
-        been: state === 'one' ? been1 : undefined,
+        been: state === 'one' ? been1 : undefined, role: owner.role,
       });
     }
   });
@@ -131,13 +133,14 @@ function sources(args: StateArgs): Source[] {
       let state: PlaceState = justMet ? (nearAny(place, namedBy(other, qs)) ? 'together' : 'one') : 'together';
       if (went.has(place.id)) state = 'together';
       const origin = `a place ${owner.name} loves`;
-      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2, ask: owner.name, bothDream: false, been: owner.name });
+      out.push({ place, state, isDream: false, order: listOrder + owner.role, origin, posterOrigin: origin, group: 2, ask: owner.name, bothDream: false, been: owner.name, role: owner.role, list: true });
     }
   }
   return out;
 }
 
-export type MergedPlace = Source & { members: City[] };
+/** `all`: every source of every member, most explored first (v18: the place card's questions). */
+export type MergedPlace = Source & { members: City[]; all: Source[] };
 
 /** Places merged within 50 km, each with the most explored state of its members. */
 export function placeStates(args: StateArgs): MergedPlace[] {
@@ -146,8 +149,8 @@ export function placeStates(args: StateArgs): MergedPlace[] {
   const merged: MergedPlace[] = [];
   for (const s of all) {
     const hit = merged.find(m => m.members.some(p => near(p, s.place)));
-    if (hit) { if (!hit.members.some(p => p.id === s.place.id)) hit.members.push(s.place); hit.state = moreExplored(hit.state, s.state); }
-    else merged.push({ ...s, members: [s.place] });
+    if (hit) { if (!hit.members.some(p => p.id === s.place.id)) hit.members.push(s.place); hit.state = moreExplored(hit.state, s.state); hit.all.push(s); }
+    else merged.push({ ...s, members: [s.place], all: [s] });
   }
   return merged;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { copy } from '../data/copy';
 import { byId, promptFor } from '../data/bank';
-import { distanceLine, sentence, stateCounts, type ExploreEntry, type MergedPlace } from '../lib/explore';
+import { stateCounts, type ExploreEntry, type MergedPlace } from '../lib/explore';
 import type { City } from '../lib/places/index';
 import { markerSvg } from '../lib/shape/chart';
 import { heartSvg } from '../lib/shape/heart';
@@ -9,9 +9,16 @@ import { Globe, WAVE_MS, type GlobeHandle } from '../components/Globe';
 import { ShareButton, useWorldShare } from '../components/Share';
 import type { PostOptions } from '../lib/post/render';
 import { stopOrigin } from '../lib/nextStop';
-import { landingView } from '../lib/shape/landing';
 import { distanceKm } from '../lib/shape/geo';
 import { placeName } from '../lib/post/content';
+import { worldFit } from '../lib/shape/worldFit';
+import type { LandMask } from '../lib/landMask';
+import { placeStories } from '../lib/stories';
+import { ExploreMode } from './ExploreMode';
+
+const D = Math.PI / 180;
+/** v18 A4: in the Region and Close views the globe dives into Our World first, and everything after waits this long. */
+export const DIVE_MS = 1000;
 
 const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -60,12 +67,17 @@ function useCountUp(target: number, run: boolean, animate: boolean): number {
  * then our next stop (picked by Our World), Share Our World and the footer. A tap skips to the end. It plays once
  * a session; after that (coming back from Our list) it opens on the final state.
  */
-export function World({ names, states, next, together, round, land, centre, play, post, isAmbiguous,
-  onPlayed, onList, onPlayAgain }: {
+export function World({ names, states, next, round, land, mask, centre, play, post, isAmbiguous, opened, hearts,
+  onPlayed, onList, onPlayAgain, onOpen, onHeart }: {
   names: [string, string]; states: MergedPlace[];
   /** Our next stop, picked by Our World once the swap was complete. None: every place explored (the zero state). */
   next?: ExploreEntry;
-  together: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
+  together?: City[]; round: number; land: ArrayLike<number>; centre?: { lat: number; lon: number };
+  /** v18: the finer land for zoomed views (loaded on demand). */
+  mask?: LandMask;
+  /** v18 B3, B5: places opened in explore mode, and the reveal's hearts (the story pack). */
+  opened: number[]; hearts: string[];
+  onOpen: (cityId: number) => void; onHeart: (key: string) => void;
   /** Play the ending (once a session). */
   play: boolean;
   /** What Our World's video shows: Share Our World shares it. */
@@ -80,17 +92,21 @@ export function World({ names, states, next, together, round, land, centre, play
   const animate = play && !reduce;
   const [phase, setPhase] = useState<Phase>(animate ? 0 : FINAL);
   // grey until the wave reaches them: the wave starts half a second in (in the future until then)
-  const [wave, setWave] = useState<number | undefined>(() => (animate ? performance.now() + ENDING.pins : undefined));
+  // (the wave's start is set when the ending starts playing, after the dive in a zoomed view)
+  const [wave, setWave] = useState<number | undefined>(() => (animate ? performance.now() + 1e9 : undefined));
   const [landedAt, setLandedAt] = useState(() => performance.now() - 1000);
   const [only, setOnly] = useState<State | undefined>();
-  const [selected, setSelected] = useState<number | undefined>();
+  // v18 B1: explore mode, over the ending (which stays as it was underneath)
+  const [exploring, setExploring] = useState<{ pin?: number } | null>(null);
   const share = useWorldShare(post);
   const timers = useRef<number[]>([]);
-  const swipe = useRef<number | null>(null);
   const done = phase === FINAL;
   const shown = useCountUp(count, phase >= 2, animate);
 
-  const pins = useMemo(() => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, name: m.place.name, big: m.bothDream, state: m.state })), [states]);
+  const pins = useMemo(() => states.map(m => ({
+    id: m.place.id, lat: m.place.lat, lon: m.place.lon, name: m.place.name, big: m.bothDream, state: m.state,
+    count: m.members.length, both: new Set(m.all.map(x => x.role)).size > 1,
+  })), [states]);
   // the next stop's pin: its merged place (the entry's place, or the place it merged into)
   // the next stop's pin: its merged place (the entry's place, or the place it merged into, or else the nearest), so
   // it's always drawn as the heart (v17)
@@ -100,11 +116,13 @@ export function World({ names, states, next, together, round, land, centre, play
     if (hit) return hit.place.id;
     return [...states].sort((a, b) => distanceKm(a.place, next.place) - distanceKm(b.place, next.place))[0].place.id;
   }, [states, next]);
-  // v17: where the globe lands: the heart well in view, with as much of the rest of our world as fits beside it
-  const landing = useMemo(() => {
-    const h = states.find(m => m.place.id === nextPin);
-    return h ? landingView(h.place, states.filter(m => m !== h).map(m => m.place)) : undefined;
-  }, [states, nextPin]);
+  // v17: where the globe lands: the heart well in view, with as much of the rest of our world as fits beside it.
+  // v18: a world all in one region lands on the zoomed view of it instead (A1)
+  const fit = useMemo(() => worldFit(pins.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, state: p.state })), nextPin), [pins, nextPin]);
+  const zoomed = fit.mode !== 'world';
+  const landing = nextPin !== undefined || zoomed ? fit.view : undefined;
+  const dive = zoomed && animate ? DIVE_MS : 0;
+  const stories = useMemo(() => placeStories(states, names, round), [states, names, round]);
 
   const finish = () => {
     timers.current.forEach(t => window.clearTimeout(t)); timers.current = [];
@@ -123,9 +141,15 @@ export function World({ names, states, next, together, round, land, centre, play
     }
     let live = true;
     const at = (ms: number, f: () => void) => timers.current.push(window.setTimeout(() => { if (live) f(); }, ms));
-    at(ENDING.pins, () => setPhase(1));
-    at(ENDING.hero, () => setPhase(2));
-    at(ENDING.pick, () => {
+    setWave(performance.now() + ENDING.pins + dive);
+    if (dive) {
+      // v18 A4: the whole planet with grey pins, then a dive into Our World (zooming and turning to the fitted view)
+      globe.current?.face({ lat: fit.centre.lat * D, lon: fit.centre.lon * D, zoom: 1 });
+      at(ENDING.pins, () => { void globe.current?.dive(fit.view, DIVE_MS); });
+    }
+    at(ENDING.pins + dive, () => setPhase(1));
+    at(ENDING.hero + dive, () => setPhase(2));
+    at(ENDING.pick + dive, () => {
       if (!landing) { setWave(undefined); setPhase(FINAL); onPlayed(); return; }
       setPhase(3);
       let landed = false;
@@ -135,24 +159,33 @@ export function World({ names, states, next, together, round, land, centre, play
         setPhase(p => (p === FINAL ? p : 4)); setLandedAt(performance.now());
         at(ENDING.done - ENDING.land, () => { setWave(undefined); setPhase(FINAL); onPlayed(); });
       };
-      void globe.current?.land(landing, ENDING.land - ENDING.pick).then(onLanded);
+      // the World view spins about a turn and a half; a zoomed view drifts across the region (about 20° either side)
+      // and settles on the heart, as a full turn would leave the region
+      const ms = ENDING.land - ENDING.pick;
+      void (zoomed ? globe.current?.drift(landing, ms, Math.min(20 * D, (0.6 * fit.spreadKm) / 6371)) : globe.current?.land(landing, ms))?.then(onLanded);
       // should the landing not report back (a hidden tab, say), the ending carries on regardless
-      at(ENDING.land - ENDING.pick + 600, () => { if (!landed) { globe.current?.face(landing); onLanded(); } });
+      at(ms + 600, () => { if (!landed) { globe.current?.face(landing); onLanded(); } });
     });
     return () => { live = false; timers.current.forEach(t => window.clearTimeout(t)); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the place card: any marker, once the ending is over
-  const index = states.findIndex(m => m.place.id === selected);
-  const entry = done && index >= 0 ? states[index] : undefined;
-  const pick = (id: number) => { setSelected(id); globe.current?.flyTo(id); };
-  const step = (by: number) => { if (index >= 0) pick(states[(index + by + states.length) % states.length].place.id); };
+  // v18 B1: explore mode, once the ending has landed (or been skipped); back (Android's gesture, the browser's) closes it
+  const openExplore = (pin?: number) => {
+    if (!done || exploring) return;
+    history.pushState({ ourworld: 'explore' }, '');
+    setExploring({ pin });
+  };
+  const closeExplore = () => { if (history.state?.ourworld === 'explore') history.back(); else setExploring(null); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected(undefined); else if (!done && (e.key === 'Enter' || e.key === ' ')) finish(); };
+    const onPop = () => setExploring(null);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (!done && (e.key === 'Enter' || e.key === ' ')) finish(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  const dist = entry ? distanceLine(entry.place, together) : null;
 
   const label = next ? next.place.name : '';
   const heart = next && nextPin !== undefined && phase >= 4 ? { id: nextPin, label, at: landedAt } : undefined;
@@ -161,7 +194,7 @@ export function World({ names, states, next, together, round, land, centre, play
   const show = (p: Phase) => (phase >= p ? 'on' : 'off');
 
   return (
-    <main className={`screen world ending ${animate ? 'playing' : reduce && play ? 'fade' : ''} ${done ? 'done' : ''}`} data-phase={phase}
+    <main className={`screen world ending ${animate ? 'playing' : reduce && play ? 'fade' : ''} ${done ? 'done' : ''} ${exploring ? 'exploring' : ''}`} data-phase={phase} data-mode={fit.mode}
       onClickCapture={e => { if (!done) { e.stopPropagation(); e.preventDefault(); finish(); } }}>
       <header className="w-head">
         <h1 className="w-title">{copy.thisIsOurWorld}</h1>
@@ -169,10 +202,15 @@ export function World({ names, states, next, together, round, land, centre, play
       </header>
       <div className="w-stage">
         <div className="w-globe">
-          <Globe ref={globe} land={land} pins={pins} centre={centre} selected={done ? selected : undefined} only={done ? only : undefined} intro="still"
-            wave={wave} heart={heart} locked={!done}
-            onPick={id => { if (done) pick(id); }} onTapEmpty={() => setSelected(undefined)}
+          <Globe ref={globe} land={land} mask={mask} pins={pins} centre={centre} only={done ? only : undefined} intro="still"
+            wave={wave} heart={heart} locked={!done} noDrag fit={{ mode: fit.mode, k: fit.k, zoom: fit.view.zoom }} labels={zoomed ? 8 : 0} paused={!!exploring}
+            onPick={id => openExplore(id)} onTapEmpty={() => openExplore()}
             label={`A globe with every place in Our World: ${states.length} places${next ? `. Our next stop: ${next.place.name}` : ''}`} />
+          {done && (
+            <button className="w-expand round" aria-label={copy.exploreOpen} onClick={() => openExplore()}>
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
+            </button>
+          )}
         </div>
       </div>
       <div className={`eg-legend w-legend fade-${show(1)}`} role="group" aria-label="Show only" style={{ ['--fade' as string]: `${WAVE_MS}ms` }}>
@@ -218,28 +256,21 @@ export function World({ names, states, next, together, round, land, centre, play
         </div>
       </div>
 
-      {entry && (
-        <section className="eg-card w-place" aria-live="polite"
-          onTouchStart={e => { swipe.current = e.touches[0].clientY; }}
-          onTouchEnd={e => { if (swipe.current !== null && e.changedTouches[0].clientY - swipe.current > 60) setSelected(undefined); swipe.current = null; }}>
-          <div className="eg-grab" aria-hidden />
-          <h2 className="eg-name">{entry.place.name}</h2>
-          <p className="meta">{entry.place.country}</p>
-          <p className="eg-origin">{sentence(entry.origin)}</p>
-          <p className="prompt">{promptLine(entry, round)}</p>
-          {dist && <p className="hint">{copy.kmFrom(dist.km, dist.from.name)}</p>}
-          <div className="eg-steps">
-            <button className="link" onClick={() => step(-1)} aria-label="Previous place">← Previous</button>
-            <button className="link" onClick={() => step(1)} aria-label="Next place">Next →</button>
-          </div>
-        </section>
+      {exploring && (
+        <ExploreMode land={land} mask={mask} pins={pins} fit={{ mode: fit.mode, k: fit.k }} start={landing ?? fit.view}
+          heart={next && nextPin !== undefined ? { id: nextPin, label } : undefined} stories={stories} nextCity={next?.place.id}
+          opened={opened} hearts={hearts} isAmbiguous={isAmbiguous} initialPin={exploring.pin}
+          onOpen={onOpen} onHeart={onHeart} onClose={closeExplore} />
       )}
     </main>
   );
 }
 
 /** Every place as a marker on the shared post's globe. */
-export const postMarkers = (states: MergedPlace[]) => states.map(m => ({ id: m.place.id, lat: m.place.lat, lon: m.place.lon, state: m.state }));
+export const postMarkers = (states: MergedPlace[]) => states.map(m => ({
+  id: m.place.id, lat: m.place.lat, lon: m.place.lon, state: m.state,
+  name: m.place.name, count: m.members.length, both: new Set(m.all.map(x => x.role)).size > 1,
+}));
 
 /** The next stop as the post names it (with its country when the name alone is ambiguous). */
 export const nextStopName = (c: City, isAmbiguous: (c: City) => boolean) => placeName(c, isAmbiguous);
