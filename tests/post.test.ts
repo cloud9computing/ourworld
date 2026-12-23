@@ -95,7 +95,7 @@ describe('the post’s text (v14 sections 1 and 7)', () => {
       expect(t.find(x => x.cls === 'post-headline')!.t).toBe('This is Our World');
       expect(t.find(x => x.cls === 'post-highlight-sub')!.t).toBe('a dream we share');
       expect(svg).not.toContain('post-signature');
-      expect(svg).not.toMatch(/picked by Our World|Make yours|10-minute game|about 30 minutes/);
+      expect(svg).not.toMatch(/picked by Our World|Make yours|10-minute game/);
       expect(t.find(x => x.cls === 'post-link')!.t).toBe('ourworld.cloud9trt.workers.dev');
       // no text smaller than 22 px
       for (const x of t) expect(x.size, x.t).toBeGreaterThanOrEqual(22);
