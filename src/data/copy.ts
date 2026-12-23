@@ -6,19 +6,19 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 export const copy = {
   brand: 'Our World',
-  landingEyebrow: 'A game for two · 10 minutes',
+  landingEyebrow: 'A date for two · about 30 minutes',
   landingTitle: 'Our world is bigger than we think.',
   // the landing's heading: the brand as a wordmark, then the rest of the sentence on its own line, smaller
   landingBrand: 'Our World',
   landingTagline: 'is bigger than we think',
   landingLine: 'Twelve questions each, answered in secret. Then swap and see how much is still waiting to be explored.',
-  shareLine: 'A 10-minute game for two. No sign-up.',
+  shareLine: 'A date for two, about 30 minutes. No sign-up.',
   joinRule3: 'Swap codes and discover what’s waiting in each other’s worlds.',
   landingStart: 'Find out together',
   haveInvite: 'Got a code? Scan it.',
   /** Link preview title (index.html carries the same text, since link previews don't run scripts). */
   previewTitle: 'Our world is bigger than we think.',
-  previewDescription: 'A 10-minute game for two. Answer in secret, swap, and see how much is still waiting to be explored.',
+  previewDescription: 'A date for two, about 30 minutes. Answer in secret, swap, and see how much is still waiting to be explored.',
   setupHelper: 'This picks the questions most likely to surprise us.',
   /** "Send link instead": the share sheet puts the link after this. */
   inviteShare: 'Our world is bigger than we think. Let’s find out.',
@@ -29,9 +29,18 @@ export const copy = {
   progress: (n: number) => `${plural(n, 'place')} so far`,
   somewhereNew: 'Somewhere new?',
   partnerToo: (p: string) => `${p} is answering this one too.`,
-  skip: 'Skip, we’ll draw without it',
+  skip: 'Skip this one',
   tapToContinue: 'Tap to continue',
 
+  // hold to seal (no browser popup)
+  holdToSeal: 'Hold to seal my answers',
+  keepHolding: 'Keep holding…',
+  sealedLabel: 'Sealed',
+  sealMine: 'Seal my answers',
+  sealHint: 'Sealed answers can’t be changed, and stay hidden until the reveal.',
+  sealConfirm: 'Seal my answers?',
+  sealButton: 'Seal',
+  keepEditing: 'Keep editing',
   sealedCounts: (places: number, dreams: number) => `${plural(places, 'place')} · ${plural(dreams, 'dream')}`,
   sealedHint: (p: string) => `Don’t show ${p} yet. When ${p} is done, swap codes.`,
   gotAnswers: (p: string) => `${p}’s answers are in.`,

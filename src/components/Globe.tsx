@@ -131,12 +131,14 @@ export const Globe = forwardRef<GlobeHandle, {
   noDrag?: boolean;
   /** Most names to show (v18 A3), when the view is zoomed in. */
   labels?: number;
+  /** Open on the whole planet (zoom 1) rather than fitted to the markers. */
+  whole?: boolean;
   /** Not drawing (hidden under explore mode). */
   paused?: boolean;
   /** Frames are coming too slowly to drag smoothly (v18 B6). */
   onSlow?: () => void;
 }>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only, dropIn = false, mini = 1, wave, heart, locked = false,
-  fit, mask, scale = GLOBE_R, zoomRange = [0.7, 3.5], noDrag = false, labels = 0, paused = false, onSlow }, ref) {
+  fit, mask, scale = GLOBE_R, zoomRange = [0.7, 3.5], noDrag = false, labels = 0, whole = false, paused = false, onSlow }, ref) {
   const born = useRef(performance.now());
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
@@ -513,6 +515,8 @@ export const Globe = forwardRef<GlobeHandle, {
     // down to face it, zoomed so every ring fits
     const v = view.current, t0 = performance.now();
     const goal = fitView(centre, props.current.pins);
+    // the small globe while answering keeps the whole planet in view
+    if (whole) goal.zoom = 1;
     if (intro !== 'tilt') {
       // the opening tour starts one turn back from the couple's world; a still globe just faces it
       v.idle = false; v.lat = goal.lat; v.zoom = intro === 'tour' ? Math.min(goal.zoom, 1.15) : goal.zoom;

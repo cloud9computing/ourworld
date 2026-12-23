@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { copy } from '../data/copy';
 import type { WorldModel } from '../lib/shape/world';
-import { Chart } from '../components/Chart';
+import { MyGlobe } from '../components/MyGlobe';
 
 export function Sealed({ me, partner, link, model, land, hasPartner, bot = false, onScan, onReveal }: {
   me: string; partner: string; link: string; model: WorldModel; land: ArrayLike<number> | null; hasPartner: boolean; bot?: boolean;
@@ -22,7 +22,7 @@ export function Sealed({ me, partner, link, model, land, hasPartner, bot = false
     <main className="screen sealed">
       <p className="eyebrow pink center">Sealed</p>
       <h2 className="question center">{copy.yourWorld(me)}</h2>
-      {!hasPartner && <div className="sealed-map">{land && <Chart model={model} land={land} mode="a" label={copy.yourWorld(me)} />}</div>}
+      {!hasPartner && <div className="sealed-map">{land && <MyGlobe model={model} land={land} label={copy.yourWorld(me)} />}</div>}
       <p className="meta center">{copy.sealedCounts(model.counts.a, model.dreams.length)}</p>
       {!bot && <div className="qr light small" data-link={link} role="img" aria-label="Your answers as a QR code" dangerouslySetInnerHTML={{ __html: qr }} />}
       {hasPartner ? (

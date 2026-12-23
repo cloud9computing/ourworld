@@ -5,7 +5,7 @@ import type { City, CityIndex } from '../lib/places/index';
 import type { WorldModel } from '../lib/shape/world';
 import type { Answer } from '../lib/swap/codec';
 import { PlaceSearch } from '../components/PlaceSearch';
-import { Chart } from '../components/Chart';
+import { MyGlobe } from '../components/MyGlobe';
 
 export function Question({ q, partner, index, current, chips, uses, placesSoFar, model, land, newest, onAnswer, onBack }: {
   q: BankQuestion; partner: string; index: CityIndex | null; current?: Answer;
@@ -30,7 +30,7 @@ export function Question({ q, partner, index, current, chips, uses, placesSoFar,
         <span className="act-dots" aria-hidden>{[1, 2, 3].map(a => <i key={a} className={a <= q.act ? 'on' : ''} />)}</span>
       </div>
       <div className="mini">
-        {land ? <Chart model={model} land={land} mode="a" pulse={newest} label={`Your map so far: ${copy.progress(placesSoFar)}`} /> : <div className="chart-placeholder" />}
+        {land ? <MyGlobe model={model} land={land} newest={newest} label={`Your world so far: ${copy.progress(placesSoFar)}`} /> : <div className="chart-placeholder" />}
         <p className="meta center">{copy.progress(placesSoFar)}</p>
       </div>
       <h2 className="question">{text}</h2>
