@@ -34,7 +34,7 @@ async function answerAll(page, cities, shots) {
       await chapter.click();
     }
     const city = cities[i];
-    if (!city) { await page.getByRole('button', { name: 'Skip, we’ll draw without it' }).click(); continue; }
+    if (!city) { await page.getByRole('button', { name: 'Skip this one' }).click(); continue; }
     await page.getByLabel('Search for a city').fill(city);
     try { await page.locator('.results button').first().waitFor({ timeout: 8000 }); }
     catch (e) { await shot(page, `fail-${i}.png`); throw new Error(`no results for ${city} at question ${i + 1}`); }
@@ -94,7 +94,11 @@ async function answerAll(page, cities, shots) {
 
   // F8: seal
   for (const p of [ravi, tara]) {
-    await p.getByRole('button', { name: 'Seal my answers' }).click();
+    // the keyboard path: no hold, an in-app confirm card instead of a browser popup
+    await p.getByRole('button', { name: 'Seal my answers' }).focus();
+    await p.keyboard.press('Enter');
+    await p.getByRole('dialog', { name: 'Seal my answers?' }).waitFor();
+    await p.getByRole('button', { name: 'Seal', exact: true }).click();
     await p.locator('.qr svg').waitFor();
   }
   await ravi.waitForTimeout(400);

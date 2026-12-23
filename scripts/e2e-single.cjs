@@ -63,7 +63,16 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     await page.getByRole('button', { name: 'Skip' }).click();
     await page.waitForTimeout(300);
   }
-  await page.getByRole('button', { name: 'Seal my answers' }).click();
+  // hold to seal: a quick tap doesn't seal, it asks you to keep holding
+  const seal = page.getByRole('button', { name: 'Seal my answers' });
+  await seal.click();
+  await page.waitForTimeout(150);
+  if (await seal.textContent() !== 'Keep holding…') throw new Error(`a quick tap should say Keep holding…: ${await seal.textContent()}`);
+  if (await page.getByRole('button', { name: 'Start the reveal' }).isVisible().catch(() => false)) throw new Error('a quick tap sealed');
+  if (process.env.SHOTS) { await seal.scrollIntoViewIfNeeded(); await page.mouse.move(195, (await seal.boundingBox()).y + 20); await page.mouse.down(); await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(OUT, 'single-01b-holding.png') }); await page.waitForTimeout(600); await page.mouse.up(); await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(OUT, 'single-01c-sealing.png') }); }
+  else await seal.click({ delay: 1100 });
   // the bot answers at once
   await page.getByRole('button', { name: 'Start the reveal' }).waitFor({ timeout: 5000 });
   console.log('sealed:', await page.locator('.sealed .hint').textContent());

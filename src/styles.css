@@ -112,6 +112,9 @@ form { display: grid; gap: 18px; }
 .act-dots i.on { background: var(--pink); }
 .mini { width: min(44vw, 190px); align-self: center; display: grid; gap: 8px; }
 .chart { width: 100%; height: auto; display: block; }
+.my-globe { aspect-ratio: 1; width: 100%; display: flex; }
+.my-globe .globe-wrap { flex: 1; min-height: 0; }
+.my-globe .globe { cursor: default; }
 .chart-placeholder { aspect-ratio: 1; border-radius: 50%; background: #0b0a12; border: 1px solid #2a2838; }
 .chart .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-out infinite; }
 @keyframes pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(3); opacity: 0; } }
@@ -532,3 +535,26 @@ button.outline:active { border-color: var(--pink); }
 /* v18 A2: a zoomed view's land runs to the frame's edge, so the frame fades out softly instead of ending square */
 .ending[data-mode='region'] .w-globe canvas, .ending[data-mode='close'] .w-globe canvas {
   -webkit-mask-image: radial-gradient(circle closest-side, #000 84%, transparent 100%); mask-image: radial-gradient(circle closest-side, #000 84%, transparent 100%); }
+
+/* hold to seal: pink fills the button while it's held, drains if it's let go early */
+button.primary.hold-seal { position: relative; overflow: hidden; background: rgba(255, 46, 126, .32); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transition: width .45s cubic-bezier(.5, 0, .2, 1), border-radius .45s ease, padding .45s ease; }
+.hold-seal::before { content: ''; position: absolute; inset: 0; width: var(--hold, 0%); background: var(--pink); }
+.hold-seal.draining::before { transition: width .35s ease-out; }
+.hold-seal > span, .hold-seal > svg { position: relative; }
+button.primary.hold-seal.done { width: 64px; height: 64px; padding: 0; border-radius: 50%; display: grid; place-items: center; animation: readyBeat .9s ease-out .45s 1 both; }
+.seal-heart { fill: #fff; }
+.seal-slot { display: grid; justify-items: center; gap: 6px; }
+.seal-slot .hold-seal:not(.done) { justify-self: stretch; }
+.seal-word { margin: 0; min-height: 1.2em; font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--pink); opacity: 0; }
+.sealing .seal-word { animation: fadeIn .4s ease .6s both; }
+/* the answers slide down into the button, the last row first */
+.sealing .review li { animation: intoSeal .5s cubic-bezier(.5, 0, .9, .5) calc(var(--i, 0) * 30ms) both; }
+.sealing > .eyebrow, .sealing > .question, .sealing > .hint { transition: opacity .4s ease; opacity: 0; }
+@keyframes intoSeal { to { transform: translateY(60px) scale(.9); opacity: 0; } }
+.seal-confirm { position: fixed; inset: 0; z-index: 40; background: rgba(5, 5, 10, .7); display: flex; align-items: flex-end; animation: fadeIn .2s ease; }
+.seal-confirm-card { width: 100%; background: #14121c; border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 22px 20px 28px; display: grid; gap: 12px; animation: slideUp .25s ease; }
+.seal-confirm-card h3 { margin: 0; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 24px; }
+.seal-confirm-card p { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+.sealed { animation: fadeIn .5s ease; }
+@media (prefers-reduced-motion: reduce) { .hold-seal, .hold-seal.done, .sealing .review li, .sealed { animation: none; transition: none; } }
