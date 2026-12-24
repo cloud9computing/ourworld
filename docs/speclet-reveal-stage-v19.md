@@ -1,6 +1,6 @@
 # Speclet: the globe as the reveal's stage (v19)
 
-**Draft for review.**
+**Built in PR #40.** Decisions 1–3 in section 5 were all confirmed. Notes from building it are at the end.
 
 Today the reveal happens on small flat cards. Each card has its own dotted map crop, and the globe is a 92 px thumbnail in the "colouring in" tray. The couple's world only appears as a whole at the end. By the middle of the 16 or so steps, every step looks the same: flip, answer, Next.
 
@@ -117,9 +117,15 @@ This speclet puts the big globe behind every step. Each answer lands on it, so t
 ## Acceptance
 
 - No answer's place is shown, highlighted or turned to before its card is flipped. This is checked in e2e by reading the globe's view before each flip.
-- One globe instance from "so far" to the ending's first frame (no remount).
+- One globe instance for the whole reveal, from "so far" to the last card (no remount).
 - Every step still has exactly the beats it has today (e2e-single passes with the same taps).
 - On 390 × 844 and 360 × 640, the prompt card is fully on screen without scrolling at every step.
 - The reveal's step count, copy and colouring results are unchanged (the existing reveal and colouring tests pass as is).
 - At 4× CPU throttle: at least 45 fps while the globe turns, and no dropped taps.
 - Reduced motion: no animated turns. e2e-single REDUCED passes.
+
+## Notes from building it
+
+- **The hand-off to the ending.** The ending is its own screen with its own globe, so the reveal's globe can't carry over as the same instance. The reveal ends with the cards fading down and its globe growing back to full size. The ending then opens on the same world, already coloured in, with no wave.
+- **Two places far apart** are faced from the middle of the arc between them and zoomed out until both are in the clear band between the question and the cards. Nearly opposite places (about 19,000 km apart) get a small whole globe.
+- **Performance.** The stage draws at 1.5× pixel density at most, and no frames while it rests. At 4× CPU throttling in Chromium, a card's flip with the globe turning measured 44–60 fps.

@@ -67,7 +67,7 @@ function useCountUp(target: number, run: boolean, animate: boolean): number {
  * then our next stop (picked by Our World), Share Our World and the footer. A tap skips to the end. It plays once
  * a session; after that (coming back from Our list) it opens on the final state.
  */
-export function World({ names, states, next, round, land, mask, centre, play, post, isAmbiguous, opened, hearts,
+export function World({ names, states, next, round, land, mask, centre, play, skipWave = false, post, isAmbiguous, opened, hearts,
   onPlayed, onList, onPlayAgain, onOpen, onHeart }: {
   names: [string, string]; states: MergedPlace[];
   /** Our next stop, picked by Our World once the swap was complete. None: every place explored (the zero state). */
@@ -80,6 +80,8 @@ export function World({ names, states, next, round, land, mask, centre, play, po
   onOpen: (cityId: number) => void; onHeart: (key: string) => void;
   /** Play the ending (once a session). */
   play: boolean;
+  /** v19: opened straight from the reveal: the places are already coloured in, so no colouring wave (and no dive). */
+  skipWave?: boolean;
   /** What Our World's video shows: Share Our World shares it. */
   post?: PostOptions;
   isAmbiguous: (c: City) => boolean;
@@ -121,7 +123,9 @@ export function World({ names, states, next, round, land, mask, centre, play, po
   const fit = useMemo(() => worldFit(pins.map(p => ({ id: p.id, lat: p.lat, lon: p.lon, state: p.state })), nextPin), [pins, nextPin]);
   const zoomed = fit.mode !== 'world';
   const landing = nextPin !== undefined || zoomed ? fit.view : undefined;
-  const dive = zoomed && animate ? DIVE_MS : 0;
+  const dive = zoomed && animate && !skipWave ? DIVE_MS : 0;
+  // straight from the reveal: the legend and count come in at once, and the picking starts about 1.6 s sooner
+  const lead = skipWave ? -1600 : dive;
   const stories = useMemo(() => placeStories(states, names, round), [states, names, round]);
 
   const finish = () => {
@@ -141,15 +145,16 @@ export function World({ names, states, next, round, land, mask, centre, play, po
     }
     let live = true;
     const at = (ms: number, f: () => void) => timers.current.push(window.setTimeout(() => { if (live) f(); }, ms));
-    setWave(performance.now() + ENDING.pins + dive);
+    if (skipWave) { setWave(undefined); globe.current?.face(fit.view); }
+    else setWave(performance.now() + ENDING.pins + dive);
     if (dive) {
       // v18 A4: the whole planet with grey pins, then a dive into Our World (zooming and turning to the fitted view)
       globe.current?.face({ lat: fit.centre.lat * D, lon: fit.centre.lon * D, zoom: 1 });
       at(ENDING.pins, () => { void globe.current?.dive(fit.view, DIVE_MS); });
     }
-    at(ENDING.pins + dive, () => setPhase(1));
-    at(ENDING.hero + dive, () => setPhase(2));
-    at(ENDING.pick + dive, () => {
+    at(skipWave ? 200 : ENDING.pins + dive, () => setPhase(1));
+    at(ENDING.hero + lead, () => setPhase(2));
+    at(ENDING.pick + lead, () => {
       if (!landing) { setWave(undefined); setPhase(FINAL); onPlayed(); return; }
       setPhase(3);
       let landed = false;

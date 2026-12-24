@@ -381,27 +381,52 @@ button.outline:active { border-color: var(--pink); }
 .so-far .primary { width: 100%; margin-top: 6px; }
 .reveal.opening .reveal-nav .strong { display: none; }
 
-.tray { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 18px; padding: 10px 12px; background: #0e0c14; }
-.tray-globe { width: 92px; height: 92px; display: flex; }
-.tray-globe .globe-wrap { flex: 1; min-height: 0; }
-.tray-text { display: grid; gap: 6px; min-width: 0; }
-.tray-label { font-family: var(--mono); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
-.tray-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
-.chip-tally { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); animation: fadeIn .4s ease-out both; white-space: nowrap; }
-.chip-tally.together { border-color: #fff6; }
-.chip-tally.one, .chip-tally.neither { border-color: rgba(255, 46, 126, .55); }
-.tray-bar { height: 4px; border-radius: 4px; background: #ffffff1a; overflow: hidden; }
-.tray-bar > span { display: block; height: 100%; background: var(--pink); transition: width .6s ease-out; }
-.tray-count { font-size: 12px; color: var(--muted); }
-/* short screens: one row of about 72 px, so the card and its prompt stay above the fold */
+/* v19: the reveal's stage. One globe from "Our World, so far" to the last card, the question over its top, and
+   how much is coloured in under it. The globe fades out top and bottom, so the question and the cards stay clear. */
+.reveal { padding-top: 0; gap: 10px; }
+.stage { position: relative; margin: 0 -20px; height: 46dvh; min-height: 220px; flex-shrink: 0; transition: height .5s cubic-bezier(.4, 0, .2, 1); }
+.stage.big { height: 60dvh; }
+.stage-globe { position: absolute; inset: 0; display: flex;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 13%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 13%, #000 80%, transparent 100%); }
+.stage-globe .globe-wrap { flex: 1; min-height: 0; }
+.stage-top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; padding: 16px 20px 0; pointer-events: none; }
+.stage-top > * { pointer-events: auto; }
+.stage-top .reveal-q { margin: 0; padding: 0 40px; animation: fadeIn .35s ease-out; }
+.stage-top .heart { top: 8px; right: 10px; }
+.stage-progress { position: absolute; left: 20px; right: 20px; bottom: 2px; z-index: 2; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; transition: opacity .4s ease; }
+.stage-progress.off { opacity: 0; }
+.stage-bar { height: 4px; border-radius: 4px; background: #ffffff1a; overflow: hidden; }
+.stage-bar > span { display: block; height: 100%; background: var(--pink); transition: width .6s ease-out; }
+.stage-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+/* name cards: no map of their own (the globe shows where), so they're short */
+.cards.one { grid-template-columns: minmax(0, min(72%, 270px)); }
+.cards.one .flip, .cards.one .card, .cards.two .flip { aspect-ratio: auto; height: 96px; }
+.card.name-card { justify-content: center; padding: 10px 0; gap: 2px; }
+.card.name-card .who { margin-top: 0; }
+.card.name-card .city { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cards.two .card.name-card .city { font-size: 24px; }
+.reveal-body { animation: fadeIn .3s ease-out; }
+.reveal .so-far { padding-top: 0; }
+.reveal .more { padding-top: 0; justify-items: center; }
+.more-count { font-family: var(--serif); font-style: italic; font-size: 56px; line-height: 1; margin: 0; color: var(--pink); }
+.so-far-count { font-size: 56px; }
+.kept li { transition: opacity .3s ease, color .3s ease; opacity: .45; }
+.kept li.lit, .line.lit { opacity: 1; color: var(--ink); }
+/* the end: the cards fade down while the globe grows back to full size */
+.reveal-body, .reveal-nav { transition: opacity .35s ease, transform .35s ease; }
+.reveal.leaving .reveal-body, .reveal.leaving .reveal-nav { opacity: 0; transform: translateY(18px); }
+/* short screens: a smaller stage, so the prompt stays on screen */
 @media (max-height: 700px) {
-  .tray { grid-template-columns: 52px 1fr; padding: 6px 10px; gap: 10px; height: 72px; box-sizing: border-box; }
-  .tray-globe { width: 52px; height: 52px; }
-  .tray-text { grid-template-columns: 1fr; gap: 4px; }
-  .tray-label { display: none; }
-  .tray-count { font-size: 11px; line-height: 1; }
-  .tray-chips { flex-wrap: nowrap; overflow: hidden; min-height: 0; }
-  .so-far-globe { max-height: 34vh; }
+  .stage { height: 40dvh; }
+  .stage.big { height: 50dvh; }
+  .cards.one .flip, .cards.one .card, .cards.two .flip { height: 82px; }
+  .card .city, .cards.two .card.name-card .city { font-size: 22px; }
+  .stage-top { padding-top: 10px; }
+  .stage-top .reveal-q { font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage, .reveal-body, .reveal-nav, .stage-top .reveal-q { transition: none; animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
