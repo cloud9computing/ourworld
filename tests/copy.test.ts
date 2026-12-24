@@ -21,13 +21,13 @@ describe('speclet v4 copy', () => {
   it('uses the new lines exactly', () => {
     expect(copy.landingEyebrow).toBe('A game for two · 10 minutes');
     expect(copy.landingTitle).toBe('Our world is bigger than we think.');
-    expect(copy.landingLine).toBe('Twelve questions each, answered in secret. Then swap and see how much is still waiting to be explored.');
+    expect(copy.landingLine).toBe('Answer 12 questions in secret, then swap and see what’s still waiting to be explored.');
     expect('landingSmall' in copy).toBe(false); // removed in v5
     expect(copy.inviteShare).toBe('Our world is bigger than we think. Let’s find out.');
     expect(copy.landingStart).toBe('Find out together');
     expect(copy.haveInvite).toBe('Got a code? Scan it.');
     expect(copy.joinRule3).toBe('Swap codes and discover what’s waiting in each other’s worlds.');
-    expect(copy.shareLine).toBe('A 10-minute game for two. No sign-up.');
+    expect(copy.shareLine).toBe('No sign-up, nothing to install.');
     expect(copy.posterCta).toBe('What’s waiting in yours?');
   });
 
@@ -36,7 +36,7 @@ describe('speclet v4 copy', () => {
     const html = readFileSync('index.html', 'utf8');
     expect(html).toContain('<title>Our world is bigger than we think.</title>');
     expect(html).toContain('content="Our world is bigger than we think."');
-    expect(html).toContain('content="A 10-minute game for two. Answer in secret, swap, and see how much is still waiting to be explored."');
+    expect(html).toContain('content="Answer in secret, swap, and see how much is still waiting to be explored."');
   });
 
   it('has no "How big is", "Find your shape", "A date for two phones" or "How much of their world have you seen?" anywhere', async () => {
