@@ -15,7 +15,7 @@ export function Landing({ land, status, share, onStart, onScanInvite, onContinue
         <span className="lt-brand">{copy.landingBrand}</span> <span className="lt-tagline">{copy.landingTagline}</span>
       </h1>
       <div className="loop">{land && <LandingLoop land={land} />}</div>
-      <p className="lede center">{share ? copy.shareLine : copy.landingLine}</p>
+      {(share || status === 'none') && <p className="lede center">{share ? copy.shareLine : copy.landingLine}</p>}
       {status === 'none' && <button className="primary" onClick={onStart}>{copy.landingStart}</button>}
       {status === 'playing' && <>
         <button className="primary" onClick={onContinue}>Continue our game</button>
