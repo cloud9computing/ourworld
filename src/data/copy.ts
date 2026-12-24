@@ -13,6 +13,8 @@ export const copy = {
   landingTagline: 'is bigger than we think',
   landingLine: 'Answer 12 questions in secret, then swap and see what’s still waiting to be explored.',
   shareLine: 'No sign-up, nothing to install.',
+  /** The link preview image's line (the share landing has the privacy note in its small print already). */
+  ogLine: 'No sign-up. Fully private.',
   joinRule3: 'Swap codes and discover what’s waiting in each other’s worlds.',
   landingStart: 'Find out together',
   haveInvite: 'Got a code? Scan it.',

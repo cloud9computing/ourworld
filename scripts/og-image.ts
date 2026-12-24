@@ -82,7 +82,7 @@ s += mono(72, 156, copy.landingEyebrow, 18, 'fill-opacity=".7"');
 // "Our World" as the wordmark, "is bigger than we think" under it, smaller (as on the landing page)
 s += serif(64, 278, copy.landingBrand, 112);
 s += serif(70, 340, copy.landingTagline, 44, 'fill-opacity=".8"');
-s += `<text x="72" y="418" font-family="Inter, sans-serif" font-size="24" fill="${LOOK.cream}" fill-opacity=".8">${esc(copy.shareLine)}</text>`;
+s += `<text x="72" y="418" font-family="Inter, sans-serif" font-size="24" fill="${LOOK.cream}" fill-opacity=".8">${esc(copy.ogLine)}</text>`;
 const pillW = HOST.length * 11.6 + 44;
 s += `<rect x="70" y="456" width="${pillW.toFixed(0)}" height="46" rx="23" fill="none" stroke="${LOOK.pink}" stroke-width="2"/>`;
 s += `<text x="${(70 + pillW / 2).toFixed(0)}" y="486" text-anchor="middle" font-family="Space Mono, monospace" font-size="18" letter-spacing="1.5" fill="${LOOK.pink}">${esc(HOST)}</text>`;
