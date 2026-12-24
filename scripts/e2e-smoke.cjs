@@ -134,18 +134,24 @@ async function answerAll(page, cities, shots) {
   await ravi.waitForTimeout(400); await shot(ravi, '06c-so-far-drop.png');
   await ravi.waitForTimeout(1200); await shot(ravi, '06d-so-far.png');
   const soFar = Number(await ravi.locator('.so-far-count').textContent());
-  const grey = await ravi.locator('.globe-pin').evaluateAll(b => b.filter(x => x.dataset.state === 'grey').length);
+  const grey = Number(await ravi.locator('.stage').getAttribute('data-grey'));
   console.log(`our world, so far: ${soFar} places (${grey} grey pins) | ${await ravi.locator('.so-far .sub').textContent()}`);
   if (grey !== soFar) throw new Error(`the opening shows ${grey} grey pins for ${soFar} places`);
   await ravi.getByRole('button', { name: 'Start the reveal' }).click();
-  // v15 section 3: the tray, before anything is shown
-  const tray0 = await ravi.locator('.tray-count').textContent();
-  if (tray0 !== `0 of ${soFar} places coloured in`) throw new Error(`tray before the first card: ${tray0}`);
+  // v19: the progress under the stage, before anything is shown
+  const tray0 = await ravi.locator('.stage-count').textContent();
+  if (tray0 !== `0 of ${soFar} places coloured in`) throw new Error(`progress before the first card: ${tray0}`);
+  // v19 section 2: the stage never looks at an answer before its card is turned over
+  const noPeek = async when => {
+    const aim = await ravi.locator('.stage').getAttribute('data-aim');
+    if (aim !== 'home') throw new Error(`the globe is looking at ${aim} ${when}`);
+  };
   let q = 0, choice = 0, hearted = false;
   const peeks = [];
   for (;;) {
     await ravi.waitForTimeout(300);
     const flips = ravi.locator('button.flip:not(:disabled):not(.shown)');
+    if (await flips.count()) await noPeek(`before the first card of step ${q + 1} is turned over`);
     while (await flips.count()) { await flips.first().click(); await ravi.waitForTimeout(700); }
     // Act 1 (v11): the decision, then the outcome in place; Next stays hidden until a button is tapped
     const notYet = ravi.getByRole('button', { name: 'Not yet' });
@@ -180,7 +186,7 @@ async function answerAll(page, cities, shots) {
     if (same && !fs.existsSync(path.join(OUT, '09-reveal-same.png'))) await shot(ravi, '09-reveal-same.png');
     if (await ravi.locator('.more').count()) { await ravi.waitForTimeout(1200); await shot(ravi, '09b-and-more.png'); }
     const nextQ = ravi.getByRole('button', { name: 'Next →' });
-    if (await ravi.locator('.tray').count()) console.log(`   tray: ${(await ravi.locator('.tray-chips').innerText()).replace(/\n/g, ' ') || '—'} · ${await ravi.locator('.tray-count').textContent()}`);
+    console.log(`   stage: ${await ravi.locator('.stage').getAttribute('data-aim')} · ${await ravi.locator('.stage-count').textContent()}`);
     if (!hearted && await ravi.locator('.cards.two, .cards.one.matched').count()) {
       // v15 section 4: a heart keeps the card for our story
       hearted = true;
@@ -188,7 +194,7 @@ async function answerAll(page, cities, shots) {
       if (await ravi.locator('button.heart').getAttribute('aria-pressed') !== 'true') throw new Error('the heart did not turn on');
       await shot(ravi, '09d-tray.png');
       // Back undoes the tray: the colours go back to how they were before this card
-      const withCard = await ravi.locator('.tray-count').textContent();
+      const withCard = await ravi.locator('.stage-count').textContent();
       await ravi.getByRole('button', { name: 'Back' }).click();
       await ravi.waitForTimeout(300);
       const complete = async () => {
@@ -197,32 +203,33 @@ async function answerAll(page, cities, shots) {
         await ravi.waitForTimeout(900);
       };
       await complete();
-      const backTo = await ravi.locator('.tray-count').textContent();
+      const backTo = await ravi.locator('.stage-count').textContent();
       console.log(`Back undoes the tray: ${withCard} -> ${backTo}`);
       if (backTo === withCard) throw new Error('Back should undo the tray');
       await ravi.getByRole('button', { name: 'Next →' }).click();
       await complete();
-      if (await ravi.locator('.tray-count').textContent() !== withCard) throw new Error('Next again should colour the card in again');
+      if (await ravi.locator('.stage-count').textContent() !== withCard) throw new Error('Next again should colour the card in again');
       if (await ravi.locator('button.heart').getAttribute('aria-pressed') !== 'true') throw new Error('the heart should stay on');
     }
     if (q === 4) {
-      // v15: under 700 px tall the tray is one row of about 72 px, and the card and its prompt stay above the fold
-      await ravi.setViewportSize({ width: 375, height: 667 });
-      await ravi.waitForTimeout(400);
-      const trayBox = await ravi.locator('.tray').boundingBox();
-      const prompt = await ravi.locator('.prompt-card').last().boundingBox();
-      await shot(ravi, '09e-short-screen.png');
-      console.log(`short screen: tray ${Math.round(trayBox.height)} px, prompt ends at ${Math.round(prompt.y + prompt.height)} of 667`);
-      if (trayBox.height > 76) throw new Error(`short-screen tray is ${trayBox.height} px`);
-      if (prompt.y + prompt.height > 667) throw new Error('the prompt is below the fold on a short screen');
+      // v19: on short screens the stage shrinks, and the prompt stays fully on screen without scrolling
+      for (const [vw, vh] of [[375, 667], [360, 640]]) {
+        await ravi.setViewportSize({ width: vw, height: vh });
+        await ravi.waitForTimeout(700);
+        const prompt = await ravi.locator('.prompt-card').last().boundingBox();
+        const stage = await ravi.locator('.stage').boundingBox();
+        await shot(ravi, `09e-short-${vh}.png`);
+        console.log(`short screen ${vw}x${vh}: stage ${Math.round(stage.height)} px, prompt ends at ${Math.round(prompt.y + prompt.height)}`);
+        if (prompt.y + prompt.height > vh) throw new Error(`the prompt is below the fold at ${vw}x${vh}`);
+      }
       await ravi.setViewportSize({ width: 390, height: 844 });
     }
     if (q === 6) {
       // a reload in the middle of the reveal carries on from the same card
-      const before = await ravi.locator('.reveal-body .reveal-q').first().textContent();
+      const before = await ravi.locator('.stage-top .reveal-q').first().textContent();
       await ravi.reload();
       await ravi.locator('.reveal-body').waitFor();
-      const after = await ravi.locator('.reveal-body .reveal-q').first().textContent();
+      const after = await ravi.locator('.stage-top .reveal-q').first().textContent();
       console.log(`reload mid-reveal: "${before}" -> "${after}"`);
       if (before !== after) throw new Error('a reload restarted the reveal');
       const flipsAgain = ravi.locator('button.flip:not(:disabled):not(.shown)');
@@ -242,8 +249,8 @@ async function answerAll(page, cities, shots) {
       continue;
     }
     // v15: by the last card every place is coloured in, and the video for our world is already being made
-    const trayEnd = await ravi.locator('.tray-count').textContent();
-    console.log('tray at the end:', trayEnd);
+    const trayEnd = await ravi.locator('.stage-count').textContent();
+    console.log('progress at the end:', trayEnd);
     if (trayEnd !== `${soFar} of ${soFar} places coloured in`) throw new Error(`the bar should reach N of N: ${trayEnd}`);
     const jobs = await ravi.evaluate(() => ({ making: Object.keys(window.__videoJobs.jobs), done: window.__videoJobs.done.size }));
     console.log('background video on the last card:', JSON.stringify(jobs));

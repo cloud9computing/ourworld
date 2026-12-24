@@ -133,12 +133,20 @@ export const Globe = forwardRef<GlobeHandle, {
   labels?: number;
   /** Open on the whole planet (zoom 1) rather than fitted to the markers. */
   whole?: boolean;
+  /** v19: a dotted pink arc between two places (two different answers on a reveal card), drawing in. */
+  arc?: [number, number];
+  /** v19: a small label beside a place for about two seconds (what a reveal card just changed). */
+  tag?: { id: number; text: string; at: number };
+  /** v19: no breathing rings, and no frames drawn while nothing moves (the reveal's stage rests as a still canvas). */
+  calm?: boolean;
+  /** The places as hidden buttons for screen readers (off where the globe is only a picture of the cards). */
+  pinList?: boolean;
   /** Not drawing (hidden under explore mode). */
   paused?: boolean;
   /** Frames are coming too slowly to drag smoothly (v18 B6). */
   onSlow?: () => void;
 }>(function Globe({ land, pins, selected, onPick, onTapEmpty, label, centre, intro = 'tilt', only, dropIn = false, mini = 1, wave, heart, locked = false,
-  fit, mask, scale = GLOBE_R, zoomRange = [0.7, 3.5], noDrag = false, labels = 0, whole = false, paused = false, onSlow }, ref) {
+  fit, mask, scale = GLOBE_R, zoomRange = [0.7, 3.5], noDrag = false, labels = 0, whole = false, arc, tag, calm = false, pinList = true, paused = false, onSlow }, ref) {
   const born = useRef(performance.now());
   const canvas = useRef<HTMLCanvasElement>(null);
   // view: the centre of the globe (lat, lon in radians) and zoom
@@ -148,8 +156,13 @@ export const Globe = forwardRef<GlobeHandle, {
   const placed = useRef(new Map<number, { x: number; y: number }>());
   // during the opening tour, only markers already lit are drawn
   const lit = useRef<Set<number> | null>(intro === 'tour' ? new Set() : null);
-  const props = useRef({ pins, selected, onPick, onTapEmpty, only, wave, heart, locked, fit, mask, zoomRange, noDrag, labels, paused, onSlow });
-  props.current = { pins, selected, onPick, onTapEmpty, only, wave, heart, locked, fit, mask, zoomRange, noDrag, labels, paused, onSlow };
+  const props = useRef({ pins, selected, onPick, onTapEmpty, only, wave, heart, locked, fit, mask, zoomRange, noDrag, labels, paused, onSlow, arc, tag, calm });
+  props.current = { pins, selected, onPick, onTapEmpty, only, wave, heart, locked, fit, mask, zoomRange, noDrag, labels, paused, onSlow, arc, tag, calm };
+  // a calm globe draws a frame only when something changed: every render may have
+  const dirty = useRef(true);
+  dirty.current = true;
+  const arcAt = useRef<{ key: string; t0: number } | null>(null);
+  const lastSize = useRef('');
   const detail = useRef<Detail | null>(null);
   const textW = useRef(new Map<string, number>());
   /** The lens as last drawn: strength and the radius it leaves alone (px), around the frame's middle. */
@@ -215,6 +228,8 @@ export const Globe = forwardRef<GlobeHandle, {
     let raf = 0, last = performance.now();
     let slowN = 0, slowSum = 0, slowDone = false;
     const frame = (now: number) => {
+      // unmounting: React lets go of the canvas before this effect's cleanup cancels the loop
+      if (!canvas.current) return;
       const dt = Math.min(64, now - last); last = now;
       raf = requestAnimationFrame(frame);
       const P = props.current;
@@ -234,8 +249,18 @@ export const Globe = forwardRef<GlobeHandle, {
         }
       }
       const { w, h, R, cx, cy } = geometry();
+      if (P.calm) {
+        const size = `${w}x${h}`, arcKey = P.arc ? P.arc.join('-') : '';
+        const busy = !!anim.current || v.idle || Math.abs(v.vLon) + Math.abs(v.vLat) > 1e-5 || bursts.current.length > 0
+          || (P.tag && now - P.tag.at < 2600) || (arcKey && arcAt.current?.key === arcKey && now - arcAt.current.t0 < 800)
+          || (dropIn && now - born.current < 1500) || size !== lastSize.current;
+        lastSize.current = size;
+        if (!busy && !dirty.current) return;
+        dirty.current = false;
+      }
       // a full-screen globe (explore mode) draws at up to 1.5x: sharp enough, and far fewer pixels to fill each frame
-      const dpr = Math.min(w * h > 250000 ? 1.5 : 2, window.devicePixelRatio || 1);
+      // (the reveal's stage too: it turns on every card, and the cards' own animation shares the frame)
+      const dpr = Math.min(w * h > 250000 || P.calm ? 1.5 : 2, window.devicePixelRatio || 1);
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -378,7 +403,7 @@ export const Globe = forwardRef<GlobeHandle, {
         const dim = P.only && stateOf(pin) !== P.only ? 0.25 : 1;
         const op0 = v.opacity; v.opacity = op0 * dim;
         const base = (pin.big ? 9.5 : 7.5) * (pin.id === sel || pin.id === hz?.id ? 1.35 : 1) * mini;
-        const s = 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
+        const s = P.calm ? 1 : 1 + 0.12 * Math.sin(pulse * Math.PI * 2);
         // v16: still grey until the wave reaches it
         const unlit = wv !== undefined && now < (waveAt.current?.at.get(pin.id) ?? 0);
         if (!unlit && stateOf(pin) !== 'grey') {
@@ -496,6 +521,49 @@ export const Globe = forwardRef<GlobeHandle, {
       }
       canvas.current!.dataset.labels = names.map(l => `${l.id}:${Math.round(l.x)},${Math.round(l.y)},${Math.round(l.w)},${Math.round(l.h)}`).join(' ');
       canvas.current!.dataset.band = band;
+      // v19: the arc between two places: a dotted great circle in pink, drawing in over about 600 ms
+      if (P.arc) {
+        const key = P.arc.join('-');
+        if (arcAt.current?.key !== key) arcAt.current = { key, t0: now };
+        const [a1, b1] = P.arc.map(id => P.pins.find(x => x.id === id));
+        if (a1 && b1) {
+          const va = vecOf(a1.lat, a1.lon), vb = vecOf(b1.lat, b1.lon);
+          const om = Math.acos(Math.max(-1, Math.min(1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2])));
+          const grow = still ? 1 : Math.min(1, (now - arcAt.current.t0) / 600);
+          const N = Math.max(8, Math.round(om / D / 2)), end = Math.round(N * grow);
+          ctx.globalAlpha = v.opacity * 0.85; ctx.strokeStyle = LOOK.pink; ctx.lineWidth = 1.6; ctx.setLineDash([2, 5]); ctx.lineCap = 'round';
+          ctx.beginPath();
+          let pen = false;
+          for (let i = 0; i <= end; i++) {
+            const t = i / N, sa = om > 1e-6 ? Math.sin((1 - t) * om) / Math.sin(om) : 1 - t, sb = om > 1e-6 ? Math.sin(t * om) / Math.sin(om) : t;
+            // lifted a little off the surface in the middle, so it reads as a path between them
+            const lift = 1 + 0.08 * Math.sin(Math.PI * t) * Math.min(1, om);
+            const q = screen((va[0] * sa + vb[0] * sb) * lift, (va[1] * sa + vb[1] * sb) * lift, (va[2] * sa + vb[2] * sb) * lift);
+            if (q[2] <= 0) { pen = false; continue; }
+            if (pen) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+            pen = true;
+          }
+          ctx.stroke(); ctx.setLineDash([]);
+        }
+      } else arcAt.current = null;
+      // v19: a label beside a place for about two seconds, fading out
+      if (P.tag) {
+        const age = now - P.tag.at, q = placed.current.get(P.tag.id);
+        if (q && age < 2600) {
+          const fade = still ? (age < 2200 ? 1 : 0) : Math.min(1, age / 250) * Math.min(1, Math.max(0, (2600 - age) / 400));
+          ctx.font = '600 11px Inter, system-ui, sans-serif';
+          const tw = ctx.measureText(P.tag.text).width, pw = tw + 18, ph = 22, gap = 16;
+          let bx = q.x + gap;
+          if (bx + pw > w - 4) bx = q.x - gap - pw;
+          const by = Math.max(4, Math.min(h - ph - 4, q.y - ph / 2));
+          ctx.globalAlpha = v.opacity * 0.92 * fade; ctx.fillStyle = '#0b0a12';
+          ctx.beginPath(); ctx.roundRect(bx, by, pw, ph, ph / 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,46,126,.7)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.globalAlpha = v.opacity * fade; ctx.fillStyle = LOOK.cream; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(P.tag.text, bx + 9, by + ph / 2 + 0.5);
+        }
+      }
+      canvas.current!.dataset.view = `${(v.lat / D).toFixed(2)},${(v.lon / D).toFixed(2)},${v.zoom.toFixed(3)}`;
       // bursts: the match celebration's pink ring, expanding and fading
       bursts.current = bursts.current.filter(b => now - b.t0 < 1400);
       for (const b of bursts.current) {
@@ -736,9 +804,9 @@ export const Globe = forwardRef<GlobeHandle, {
     <div className="globe-wrap">
       <canvas ref={canvas} className="globe" role="img" aria-label={label} />
       {/* the same places as buttons, for screen readers and keyboards */}
-      <ul className="sr-only" aria-label="Places on the globe">
+      {pinList && <ul className="sr-only" aria-label="Places on the globe">
         {pins.map(p => <li key={p.id}><button className="globe-pin" data-id={p.id} data-state={stateOf(p)} onClick={() => onPick(p.id)}>{p.name}</button></li>)}
-      </ul>
+      </ul>}
     </div>
   );
 });

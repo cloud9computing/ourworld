@@ -66,6 +66,8 @@ export function App() {
   const [solo, setSolo] = useState(false);
   // v16: the ending plays once a session (for this game); after that it opens on its final state
   const [endingPlayed, setEndingPlayed] = useState('');
+  // v19: straight from the reveal, every place is already coloured in, so the ending doesn't play the wave again
+  const [fromReveal, setFromReveal] = useState('');
 
   useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the city list. Check your connection and reload.')); }, []);
   useEffect(() => { loadLand().then(setLand).catch(() => { /* the map is decoration until the reveal */ }); }, []);
@@ -275,17 +277,17 @@ export function App() {
     case 'explore': {
       if (!people || !land || !index) { page = <main className="screen"><p className="hint">Getting our worlds ready…</p></main>; break; }
       const names: [string, string] = [people[0].name, people[1].name];
-      if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land}
+      if (view.kind === 'reveal') page = <Reveal a={people[0]} b={people[1]} tier={g.tier} round={g.round} questions={g.questions} index={index} land={land} mask={mask}
         initialStep={g.revealStep ?? 0} onStep={step => update({ ...g, revealStep: step })}
         hearts={g.hearts ?? []} onHeart={toggleHeart}
         onAllColoured={() => setColouredGame(g.gameId)}
         been={g.been ?? {}} went={g.went ?? []} onBeen={(key, together) => { const been = { ...g.been }; if (together === undefined) delete been[key]; else been[key] = together; update({ ...g, been }); }}
-        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setView({ kind: 'world' }); }} />;
+        onExit={() => setView({ kind: 'sealed' })} onFinal={() => { if (!g.revealDone && !g.bot) countGamePlayed(); update({ ...g, revealDone: true }); setFromReveal(g.gameId); setView({ kind: 'world' }); }} />;
       else if (view.kind === 'world') page = <World names={names} states={states} next={next}
         round={g.round} land={land} mask={mask} centre={centre}
         opened={g.opened ?? []} hearts={g.hearts ?? []} onHeart={toggleHeart}
         onOpen={id => { if (!(g.opened ?? []).includes(id)) update({ ...g, opened: [...(g.opened ?? []), id] }); }}
-        play={endingPlayed !== g.gameId} onPlayed={() => setEndingPlayed(g.gameId)}
+        play={endingPlayed !== g.gameId} skipWave={fromReveal === g.gameId} onPlayed={() => setEndingPlayed(g.gameId)}
         post={post ?? undefined} isAmbiguous={index.isAmbiguous}
         onList={() => setView({ kind: 'explore' })} onPlayAgain={startNew} />;
       else page = <Explore list={explore} partner={g.partnerName} nextId={next?.place.id}

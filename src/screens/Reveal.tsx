@@ -3,20 +3,24 @@ import { copy } from '../data/copy';
 import { byId, JUST_MET, promptText, sharedText, type BankQuestion, type Tier } from '../data/bank';
 import { classify, compareLists } from '../lib/reveal/reveal';
 import { connectingFact } from '../lib/reveal/facts';
-import { alreadyShared, beenKey, exploreCount, exploreList, stateLookup } from '../lib/explore';
+import { alreadyShared, beenKey, exploreCount, exploreList } from '../lib/explore';
 import type { City, CityIndex } from '../lib/places/index';
 import { PlaceCard, PromptCard, vibrate } from '../components/Cards';
 import type { Person } from '../state/people';
 
 import { revealSteps, stepKey, type Step } from '../lib/reveal/steps';
 import { allPlaces, cardChange, colouredCount, lastColouringStep, paintAt } from '../lib/colouring';
-import { Tray } from '../components/Tray';
-import { Globe } from '../components/Globe';
+import { Stage, aimKey, type Aim, type Pulse } from '../components/Stage';
+import type { LandMask } from '../lib/landMask';
+
+const reduceMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 
-export function Reveal({ a, b, tier, round, questions, index, land, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep,
+export function Reveal({ a, b, tier, round, questions, index, land, mask, been, went, onBeen, onFinal, onExit, initialStep = 0, onStep,
   hearts = [], onHeart, onAllColoured }: {
   a: Person; b: Person; tier: Tier; round: number; questions: number[]; index: CityIndex; land: ArrayLike<number>;
+  /** v18: finer land for a stage zoomed into a region. */
+  mask?: LandMask;
   /** The card to start on (after a reload), and a callback to remember each new one. */
   initialStep?: number; onStep?: (step: number) => void;
   been: Record<string, boolean>; went: number[];
@@ -33,10 +37,13 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   const steps = useMemo<Step[]>(() => revealSteps(qs, a, b), [qs, a, b]);
 
   const [n, setN] = useState(() => Math.max(0, Math.min(initialStep, steps.length - 1)));
+  const [opened] = useState(n);
   const [flipped, setFlipped] = useState(0);
   const [merged, setMerged] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const step = steps[n];
   useEffect(() => { window.scrollTo(0, 0); }, [n]);
+  const still = useMemo(reduceMotion, []);
 
   // the two answers on the current card(s)
   const pairOf = (s: Step): [City | undefined, City | undefined] =>
@@ -53,8 +60,6 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   }, [isSame]);
 
   const explore = useMemo(() => exploreList({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
-  // each card's marker shows the place's state (v11 section 6)
-  const stateOf = useMemo(() => stateLookup({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
 
   // v15: colouring in our world. Every place starts grey; each card colours in what it shows
   const args = useMemo(() => ({ tier, questions, a, b, been, went }), [tier, questions, a, b, been, went]);
@@ -62,10 +67,18 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
   const paintBefore = useMemo(() => paintAt(args, steps, n - 1, finals), [args, steps, n, finals]);
   const paintAfter = useMemo(() => paintAt(args, steps, n, finals), [args, steps, n, finals]);
   const lastColouring = useMemo(() => lastColouringStep(args, steps, finals), [args, steps, finals]);
+  /** The stage's pin for an answer: its own, or the nearby place it merged into. */
+  const pinOf = (c?: City) => (c ? finals.find(f => f.place.id === c.id || f.members.some(m => m.id === c.id))?.place.id : undefined);
 
   // reset the cards in the same update that changes the question, so no answer ever shows face up early
-  const go = (to: number) => { setFlipped(0); setMerged(false); setN(to); onStep?.(to); };
-  const next = () => (n < steps.length - 1 ? go(n + 1) : onFinal());
+  const go = (to: number) => { setFlipped(0); setMerged(false); setTour(0); setN(to); onStep?.(to); };
+  const next = () => {
+    if (n < steps.length - 1) { go(n + 1); return; }
+    // v19 section 3: the cards fade down and the globe grows back to full size, then the ending
+    if (still) { onFinal(); return; }
+    setLeaving(true);
+    window.setTimeout(onFinal, 550);
+  };
   // v11: Back on the second step of an Act 1 card goes back to the decision, with the answer cleared
   const back = () => {
     if (step.kind === 'past' && flipped >= 1) {
@@ -76,20 +89,46 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     if (n > 0) go(n - 1); else onExit();
   };
 
+  // v19 section 2: "The places in between" visits each listed place in turn (at most 6), then fits them all
+  const [tour, setTour] = useState(0);
+  const listCities = useMemo<City[]>(() => {
+    if (step.kind !== 'lists') return [];
+    if (justMet) return [...a.together, ...b.together];
+    const listA = [...a.together, ...a.lived], listB = [...b.together, ...b.lived];
+    const inA = compareLists(listA, b.places.visited as City[]), inB = compareLists(listB, a.places.visited as City[]);
+    return [...inA.both, ...inB.both, ...inA.onlyA, ...inB.onlyA];
+  }, [step, justMet, a, b]);
+  const tourPins = useMemo(() => [...new Set(listCities.map(pinOf).filter((x): x is number => x !== undefined))], [listCities]); // eslint-disable-line react-hooks/exhaustive-deps
+  const TOUR_MAX = 6;
+  useEffect(() => {
+    if (step.kind !== 'lists' || !tourPins.length) return;
+    if (still) { setTour(tourPins.length); return; }
+    let i = 0;
+    const t = window.setInterval(() => {
+      i++;
+      // past the first six, the rest colour in together as the globe pulls back to fit them all
+      setTour(i >= TOUR_MAX || i >= tourPins.length ? tourPins.length : i);
+      if (i >= Math.min(TOUR_MAX, tourPins.length)) window.clearInterval(t);
+    }, 650);
+    // the first place straight away
+    setTour(0);
+    return () => window.clearInterval(t);
+  }, [n, tourPins.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visited = new Set(tourPins.slice(0, step.kind === 'lists' ? tour + (tour < tourPins.length ? 1 : 0) : 0));
+
   let body: JSX.Element;
+  let title: string;
   let ready = true;
   const card = (label: string, city: City | undefined, sub?: string, cls = '') =>
-    <PlaceCard label={label} city={city} sub={sub} land={land} state={city ? stateOf(city) : undefined} cls={cls} />;
+    <PlaceCard label={label} city={city} sub={sub} cls={cls} />;
+  // where the stage looks on this beat: never at an answer before its card is turned over (v19 section 2)
+  let aim: Aim = { kind: 'home' };
+  let arc: [number, number] | undefined;
 
   if (step.kind === 'intro') {
     // v15 section 2: "Our world, so far": every place both of us named, as grey pins, before anything is revealed
+    title = copy.soFarTitle;
     body = (<div className="so-far">
-      <h2 className="reveal-q">{copy.soFarTitle}</h2>
-      <div className="so-far-globe">
-        <Globe land={land} pins={finals.map(f => ({ id: f.place.id, lat: f.place.lat, lon: f.place.lon, name: f.place.name, big: false, state: 'grey' as const }))}
-          intro="still" dropIn onPick={() => { /* nothing to open yet */ }} onTapEmpty={() => { /* nothing to open yet */ }}
-          label={`${finals.length} ${copy.soFarLine(finals.length)}`} />
-      </div>
       <p className="so-far-count center">{finals.length}</p>
       <p className="sub center">{copy.soFarLine(finals.length)}</p>
       <button className="primary" onClick={() => go(1)}>{copy.startReveal}</button>
@@ -101,15 +140,14 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     const key = beenKey(q.id, owner.role);
     const shared = alreadyShared(place, other, qs);
     const choice = shared ? true : justMet ? false : been[key];
-    const discovered = flipped >= 1 && choice === false;
     ready = flipped >= 1 && choice !== undefined;
+    if (flipped >= 1) { const id = pinOf(place); if (id !== undefined) aim = { kind: 'place', id }; }
+    title = sharedText(q);
     body = (<>
-      <h2 className="reveal-q">{sharedText(q)}</h2>
-      <div className={`cards one ${discovered ? 'discovered' : ''}`}>
-        {discovered && <><span className="ring r1" aria-hidden /><span className="ring r2" aria-hidden /></>}
+      <div className="cards one">
         <Flip shown={flipped >= 1} prompt={copy.tapToSee(other.name, owner.name)} enabled={flipped === 0}
           onFlip={() => { setFlipped(1); if (justMet && !shared) vibrate(); }}>
-          {card(copy.fromWorld(owner.name), place, undefined, discovered ? 'discover' : '')}
+          {card(copy.fromWorld(owner.name), place)}
         </Flip>
       </div>
       {flipped >= 1 && choice === undefined && (<div className="decide">
@@ -133,13 +171,19 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
     const m = classify(c1, c2, index.isSmall);
     const about = !guess && q.about && q.aboutLabel;
     ready = flipped >= 2;
+    if (flipped === 1) { const id = pinOf(c1); if (id !== undefined) aim = { kind: 'place', id }; }
+    if (flipped >= 2) {
+      const p1 = pinOf(c1), p2 = pinOf(c2);
+      if (p1 !== undefined && p2 !== undefined && p1 !== p2) { aim = { kind: 'fit', ids: [p1, p2] }; arc = [p1, p2]; }
+      else if (p1 !== undefined || p2 !== undefined) aim = { kind: 'place', id: (p1 ?? p2)! };
+    }
     // cards are labelled by who the answer is about on questions about each other (v11 section 3)
     const label1 = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(a.name, b.name) : copy.answerOf(a.name);
     const label2 = guess ? copy.answerOf(second.name) : about ? q.aboutLabel!(b.name, a.name) : copy.answerOf(b.name);
     const sub1 = about ? copy.answerOf(a.name) : undefined, sub2 = about ? copy.answerOf(b.name) : undefined;
     const mergedLabel = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(copy.bothOfYou, copy.bothOfYou.toLowerCase()) : copy.bothOfYou;
+    title = sharedText(q);
     body = (<>
-      <h2 className="reveal-q">{sharedText(q)}</h2>
       {merged ? (
         <div className="cards one matched">{card(mergedLabel, c1, undefined, 'glow')}</div>
       ) : (
@@ -156,56 +200,101 @@ export function Reveal({ a, b, tier, round, questions, index, land, been, went, 
         ? <GuessOutcome q={q} guesser={first} same={m === 'same'} guessCity={c1} round={round} />
         : <PairOutcome q={q} m={m} a={a} b={b} ca={c1} cb={c2} index={index} round={round} />)}
     </>);
-  } else if (step.kind === 'lists' && justMet) {
-    // "Just met": the list is "Any other places you love?", each person's own, so nothing is compared
-    body = (<>
-      <h2 className="reveal-q">More places you love</h2>
-      <ul className="kept">
-        {[a, b].filter(p => p.together.length).map(p => <li key={p.name}>{copy.moreOfWorld(p.name, p.together.map(c => c.name).join(', '))}</li>)}
-      </ul>
-    </>);
   } else if (step.kind === 'lists') {
-    const listA = [...a.together, ...a.lived], listB = [...b.together, ...b.lived];
-    const inA = compareLists(listA, b.places.visited as City[]), inB = compareLists(listB, a.places.visited as City[]);
-    const both = [...inA.both, ...inB.both].filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
-    body = (<>
-      <h2 className="reveal-q">The places in between</h2>
-      {both.length > 0 && <p className="line center">{copy.bothListed(both.map(c => c.name).join(', '))}</p>}
-      <ul className="kept">
-        {inA.onlyA.map(c => <li key={`a${c.id}`}>{copy.onlyKept(a.name, c.name)}</li>)}
-        {inB.onlyA.map(c => <li key={`b${c.id}`}>{copy.onlyKept(b.name, c.name)}</li>)}
-      </ul>
-      {inA.onlyA.length + inB.onlyA.length > 0 && <p className="sub center">{copy.onlyKeptSub}</p>}
-    </>);
+    const lit = (c: City) => { const id = pinOf(c); return id !== undefined && visited.has(id); };
+    aim = tour < Math.min(TOUR_MAX, tourPins.length) ? { kind: 'place', id: tourPins[tour] } : tourPins.length ? { kind: 'fit', ids: tourPins } : { kind: 'home' };
+    if (justMet) {
+      // "Just met": the list is "Any other places you love?", each person's own, so nothing is compared
+      title = 'More places you love';
+      body = (<ul className="kept">
+        {[a, b].filter(p => p.together.length).map(p => <li key={p.name} className={p.together.some(lit) ? 'lit' : ''}>
+          {copy.moreOfWorld(p.name, p.together.map(c => c.name).join(', '))}</li>)}
+      </ul>);
+    } else {
+      const listA = [...a.together, ...a.lived], listB = [...b.together, ...b.lived];
+      const inA = compareLists(listA, b.places.visited as City[]), inB = compareLists(listB, a.places.visited as City[]);
+      const both = [...inA.both, ...inB.both].filter((c, i, all) => all.findIndex(x => x.id === c.id) === i);
+      title = 'The places in between';
+      body = (<>
+        {both.length > 0 && <p className={`line center ${both.some(lit) ? 'lit' : ''}`}>{copy.bothListed(both.map(c => c.name).join(', '))}</p>}
+        <ul className="kept">
+          {inA.onlyA.map(c => <li key={`a${c.id}`} className={lit(c) ? 'lit' : ''}>{copy.onlyKept(a.name, c.name)}</li>)}
+          {inB.onlyA.map(c => <li key={`b${c.id}`} className={lit(c) ? 'lit' : ''}>{copy.onlyKept(b.name, c.name)}</li>)}
+        </ul>
+        {inA.onlyA.length + inB.onlyA.length > 0 && <p className="sub center">{copy.onlyKeptSub}</p>}
+      </>);
+    }
   } else {
+    aim = { kind: 'world' };
+    title = copy.andMore;
     body = <More count={exploreCount(explore)} first={explore.filter(e => !e.went).slice(0, 3).map(e => `${e.place.name} · ${e.origin}`)} />;
   }
+  if (leaving) aim = { kind: 'home' };
 
-  // the tray shows this card's colours once the card has been shown in full; Back undoes them (they're worked out
-  // from the card we're on)
-  const paint = ready ? paintAfter : paintBefore;
+  // the stage shows this card's colours once the card has been shown in full; Back undoes them (they're worked out
+  // from the card we're on). The places in between colour in as the globe reaches each one.
+  const paint = useMemo(() => {
+    const p = ready ? paintAfter : paintBefore;
+    if (step.kind !== 'lists') return p;
+    const out = new Map(p);
+    for (const id of tourPins) if (!visited.has(id)) { const was = paintBefore.get(id); if (was) out.set(id, was); else out.delete(id); }
+    return out;
+  }, [ready, paintAfter, paintBefore, step, tourPins, visited.size]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = ready ? cardChange(paintBefore, paintAfter) : { chips: [], focus: undefined };
-  const allColoured = n >= lastColouring && ready;
+  const allColoured = n >= lastColouring && ready && (step.kind !== 'lists' || tour >= tourPins.length);
   useEffect(() => { if (allColoured) onAllColoured?.(); }, [allColoured]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pins = useMemo(() => finals.map(f => ({
+    id: f.place.id, lat: f.place.lat, lon: f.place.lon, name: f.place.name, big: f.bothDream && paint.get(f.place.id) === 'neither',
+    state: paint.get(f.place.id) ?? ('grey' as const),
+  })), [finals, paint]);
+
+  // the moment a card colours its place in: a ring on the pin (twice for a place new to one of us, the
+  // "discovered" moment) and, for about two seconds, what changed beside it
+  const discovered = step.kind === 'past' && ready && paintAfter.get(change.focus ?? -1) === 'one';
+  const colourKey = ready && change.focus !== undefined && step.kind !== 'lists' && step.kind !== 'more' ? `${n}:${change.focus}` : '';
+  const [tag, setTag] = useState<{ id: number; text: string; at: number } | undefined>();
+  useEffect(() => {
+    if (!colourKey || change.focus === undefined || !change.chips.length) { setTag(undefined); return; }
+    const c = change.chips[0];
+    setTag({ id: change.focus, text: c.text === 'new' ? copy.chipNew(c.state, c.n) : copy.chipNow(c.state), at: performance.now() });
+  }, [colourKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  let pulse: Pulse | undefined;
+  if (colourKey) pulse = { key: colourKey, ids: [change.focus!], twice: discovered };
+  else if (step.kind === 'lists' && tour < tourPins.length) pulse = { key: `${n}:tour${tour}`, ids: [tourPins[tour]] };
+  else if (step.kind === 'more') {
+    // every place still to explore rings once, west to east, while the number counts up
+    const rel = (lon: number) => ((lon - (finals[0]?.place.lon ?? 0) + 540) % 360);
+    const ids = finals.filter(f => f.state !== 'together').sort((x, y) => rel(x.place.lon) - rel(y.place.lon)).map(f => f.place.id);
+    pulse = { key: `${n}:more`, ids, gap: Math.min(120, 1000 / Math.max(1, ids.length)) };
+  }
+
+  const coloured = colouredCount(paint, finals);
+  const focusName = aim.kind === 'place' ? finals.find(f => f.place.id === aim.id)?.place.name : undefined;
   const key = stepKey(step), heartable = step.kind === 'past' || step.kind === 'pair' || step.kind === 'guess' || step.kind === 'lists';
   return (
-    <main className={`screen reveal ${step.kind === 'intro' ? 'opening' : ''}`}>
-      {/* a fresh set of cards for every question: reusing them would turn the old cards back face down
-          with the next answers already on their faces, showing them for a moment before anyone taps */}
-      <div className="reveal-body" key={n}>
+    <main className={`screen reveal ${step.kind === 'intro' ? 'opening' : ''} ${leaving ? 'leaving' : ''}`} data-focus={aim.kind === 'home' ? '' : aimKey(aim)}>
+      <Stage land={land} mask={mask} pins={pins} aim={aim} arc={arc} tag={tag} pulse={pulse}
+        big={step.kind === 'intro' || leaving} coloured={coloured} total={finals.length} dropIn={opened === 0}
+        label={`${copy.ourWorld}${focusName ? `: ${focusName}` : ''}, ${copy.colouredIn(coloured, finals.length)}`}>
+        {/* the question, over the top of the globe; it changes with the card */}
+        <h2 className="reveal-q" key={n}>{title}</h2>
         {heartable && onHeart && (
           <button className={`heart ${hearts.includes(key) ? 'on' : ''}`} aria-pressed={hearts.includes(key)} aria-label={copy.heartCard} onClick={() => onHeart(key)}>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
           </button>
         )}
+      </Stage>
+      {/* a fresh set of cards for every question: reusing them would turn the old cards back face down
+          with the next answers already on their faces, showing them for a moment before anyone taps */}
+      <div className="reveal-body" key={n}>
         {body}
       </div>
-      <div className="reveal-nav">
+      {n > 0 && <div className="reveal-nav">
         <button className="link dim" onClick={back}>Back</button>
         {/* Next appears only once the screen needs nothing more (v11); the opening has its own button */}
-        <button className="link strong" style={{ visibility: ready && n > 0 ? 'visible' : 'hidden' }} disabled={!ready || n === 0} onClick={next}>{n === steps.length - 1 ? 'See Our World →' : 'Next →'}</button>
-      </div>
-      {n > 0 && <Tray finals={finals} paint={paint} chips={change.chips} focus={change.focus} coloured={colouredCount(paint, finals)} land={land} />}
+        <button className="link strong" style={{ visibility: ready ? 'visible' : 'hidden' }} disabled={!ready} onClick={next}>{n === steps.length - 1 ? 'See Our World →' : 'Next →'}</button>
+      </div>}
     </main>
   );
 }
@@ -264,7 +353,6 @@ function More({ count, first }: { count: number; first: string[] }) {
     return () => window.clearInterval(t);
   }, [count]);
   return (<div className="more">
-    <h2 className="reveal-q">{copy.andMore}</h2>
     {count > 0 ? (<>
       <p className="more-count center">{shown}</p>
       <p className="meta center">{copy.toExploreCount(count)}</p>

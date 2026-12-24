@@ -90,6 +90,8 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
   for (let q = 1; q < 40; q++) {
     await page.waitForTimeout(300);
     const flips = page.locator('button.flip:not(:disabled):not(.shown)');
+    // v19: the globe never looks at an answer before its card is turned over
+    if (await flips.count() && await page.locator('.stage').getAttribute('data-aim') !== 'home') throw new Error(`the globe is looking at ${await page.locator('.stage').getAttribute('data-aim')} before a flip`);
     while (await flips.count()) { await flips.first().click(); await page.waitForTimeout(700); }
     const notYet = page.getByRole('button', { name: 'Not yet' });
     if (await notYet.isVisible().catch(() => false)) await (q % 3 ? notYet : page.getByRole('button', { name: 'Yes, together' })).click();
@@ -97,13 +99,13 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     // v15 section 4: keep the third card for our story
     if (q === 3 && await page.locator('button.heart').count()) { await page.locator('button.heart').click(); hearted++; }
     const lines = (await page.locator('.reveal-q, .card .who, .card .city, .outcome p, .prompt-card').allTextContents()).filter(Boolean);
-    const tray = await page.locator('.tray').count() ? `${(await page.locator('.tray-chips').textContent()) || '—'} · ${await page.locator('.tray-count').textContent()}` : '';
+    const tray = await page.locator('.stage-count').count() ? `${await page.locator('.stage').getAttribute('data-aim')} · ${await page.locator('.stage-count').textContent()}` : '';
     console.log(`reveal ${q}:`, [...new Set(lines)].join(' | '), tray ? `\n   tray: ${tray}` : '');
     if (q === 2) await page.screenshot({ path: path.join(OUT, 'single-02c-tray.png') });
     const next = page.getByRole('button', { name: 'Next →' });
     if (await next.isVisible()) { await next.click(); continue; }
     // the last card: every place coloured in
-    const count = await page.locator('.tray-count').textContent();
+    const count = await page.locator('.stage-count').textContent();
     if (!new RegExp(`^${soFar} of ${soFar} `).test(count)) throw new Error(`the bar should reach N of N on the last card: ${count}`);
     await page.getByRole('button', { name: 'See Our World →' }).click();
     break;
