@@ -1,19 +1,21 @@
-// The bundled city index (GeoNames, cities over 15,000 people plus capitals), searched on the phone.
+// The bundled place index, searched on the phone: cities (GeoNames, over 15,000 people plus capitals) and, since
+// v20, states and regions (Natural Earth), because people dream of Meghalaya without knowing a city in it.
 import type { Place } from '../shape/polygon';
 import { distanceKm } from '../shape/geo';
 // Imported as a URL so the build gives the file a content-hashed name: a new version of the
 // data always has a new address, and a browser can never pair new code with an old cached copy.
 import citiesUrl from '../../../data/cities.json?url';
 
-type Row = [number, string, string, string, string, number, number, number, 0 | 1, number];
+type Row = [number, string, string, string, string, number, number, number, 0 | 1 | 2, number];
 export type CityData = { v: string; tz: string[]; cont: Record<string, string>; small: string[]; rows: Row[] };
 
-export type City = Place & { pop: number; country: string; capital: boolean; tz: string; cont: string };
+export type City = Place & { pop: number; country: string; capital: boolean; tz: string; cont: string; };
 
 export type CityIndex = {
   version: string;
   byId: Map<number, City>;
-  search: (q: string, limit?: number) => City[];
+  /** Cities and regions, best match first. `citiesFirst`: for questions that ask for a city. */
+  search: (q: string, limit?: number, citiesFirst?: boolean) => City[];
   parseList: (text: string) => { matched: City[]; unmatched: string[] };
   /** Countries small enough that any two of their cities share "a corner". */
   isSmall: (cc: string) => boolean;
@@ -56,9 +58,9 @@ export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 /** Keys are what people type; values are the index name (normalised) and country. */
 const ALIASES: Record<string, [string, string]> = {
   // places that aren't cities
-  bali: ['bali', 'ID'], goa: ['goa', 'IN'], tuscany: ['florence', 'IT'], santorini: ['santorini', 'GR'],
-  hawaii: ['honolulu', 'US'], maui: ['lahaina', 'US'], patagonia: ['punta arenas', 'CL'], 'cote d azur': ['nice', 'FR'],
-  'french riviera': ['nice', 'FR'], provence: ['marseille', 'FR'], kerala: ['cochin', 'IN'], ladakh: ['leh', 'IN'], langkawi: ['langkawi', 'MY'], coorg: ['madikeri', 'IN'], alleppey: ['alappuzha', 'IN'], mysuru: ['mysore', 'IN'],
+  bali: ['bali', 'ID'], goa: ['goa', 'IN'], santorini: ['santorini', 'GR'],
+  maui: ['lahaina', 'US'], 'cote d azur': ['french riviera', 'FR'], washington: ['washington d c', 'US'],
+  langkawi: ['langkawi', 'MY'], coorg: ['madikeri', 'IN'], alleppey: ['alappuzha', 'IN'], mysuru: ['mysore', 'IN'],
   // English and older names
   seville: ['sevilla', 'ES'], cologne: ['koln', 'DE'], bruges: ['brugge', 'BE'], nuremberg: ['nurnberg', 'DE'],
   lucerne: ['luzern', 'CH'], gothenburg: ['goteborg', 'SE'], marrakech: ['marrakesh', 'MA'], saigon: ['ho chi minh city', 'VN'],
@@ -76,11 +78,14 @@ export function plainName(name: string): string {
   return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[øØłŁßæÆœŒđĐıðþÞŀ]/g, ch => special[ch] ?? ch).normalize('NFC');
 }
 
+/** Is this city in that state? Both carry GeoNames' code for it. */
+export const isInside = (c: Place, r: Place) => !c.region && !!r.region && !!r.admin && c.cc === r.cc && c.admin === r.admin;
+
 export function buildIndex(data: CityData): CityIndex {
   const { v: version, rows } = data;
   const small = new Set(data.small ?? []);
   const cities: City[] = rows.map(r => ({
-    id: r[0], name: plainName(r[1]), cc: r[3], admin: r[4], lat: r[5], lon: r[6], pop: r[7], capital: r[8] === 1, country: countryName(r[3]),
+    id: r[0], name: plainName(r[1]), cc: r[3], admin: r[4], lat: r[5], lon: r[6], pop: r[7], capital: r[8] === 1, region: r[8] === 2, country: countryName(r[3]),
     tz: data.tz?.[r[9]] ?? 'UTC', cont: data.cont?.[r[3]] ?? '',
   }));
   const byId = new Map(cities.map(c => [c.id, c]));
@@ -94,7 +99,17 @@ export function buildIndex(data: CityData): CityIndex {
   const topOf = new Map<string, City[]>();
   for (const c of cities) { const l = topOf.get(c.cc) ?? []; if (l.length < 3) { l.push(c); topOf.set(c.cc, l); } }
 
-  function search(qRaw: string, limit = 8): City[] {
+  // states and regions, best known first; what people type is either name in full ("Bavaria", "Bayern") or its start
+  const regions = cities.map((c, i) => ({ c, name: names[i], alt: alts[i] })).filter(r => r.c.region);
+  /** The best-known cities in a state, for anyone who wants to be more exact. */
+  const citiesIn = (r: City, n: number) => (r.admin ? cities.filter(c => isInside(c, r)).slice(0, n) : []);
+
+  function search(qRaw: string, limit = 8, citiesFirst = false): City[] {
+    const found = find(qRaw, limit);
+    return citiesFirst ? [...found.filter(c => !c.region), ...found.filter(c => c.region)] : found;
+  }
+
+  function find(qRaw: string, limit: number): City[] {
     const q = norm(qRaw);
     if (q.length < 2) return [];
     const out: City[] = [];
@@ -103,9 +118,19 @@ export function buildIndex(data: CityData): CityIndex {
     for (const [key, [target, cc]] of Object.entries(ALIASES)) {
       if (key === q || (q.length >= 3 && key.startsWith(q))) add(cities.find((c, i) => names[i] === target && c.cc === cc));
     }
+    // a state typed in full comes first, with its best-known cities under it
+    const exact = regions.filter(r => r.name === q || r.alt === q).slice(0, 2);
+    exact.forEach(r => add(r.c));
     for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i] === q) add(cities[i]);
+    exact.forEach(r => citiesIn(r.c, 3).forEach(add));
     // a country typed alone suggests its capital and best-known cities
     for (const [cc, cname] of countries) if (cname === q || (q.length >= 4 && cname.startsWith(q))) { add(capitalOf.get(cc)); topOf.get(cc)?.forEach(add); }
+    // the start of a name: the biggest city, then up to two states ("Megha", "Kashmir" for Jammu and Kashmir), then more cities
+    if (q.length >= 3) {
+      add(cities[names.findIndex((n, i) => !cities[i].region && n.startsWith(q))]);
+      const starts = regions.filter(r => r.name.startsWith(q) || r.alt.startsWith(q));
+      [...starts, ...regions.filter(r => r.name.includes(' ' + q))].filter((r, i, l) => l.indexOf(r) === i).slice(0, 2).forEach(r => add(r.c));
+    }
     for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i].startsWith(q)) add(cities[i]);
     for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i].includes(' ' + q) || alts[i].split(' ').some(w => w.startsWith(q))) add(cities[i]);
     if (out.length < 3 && q.length >= 4) {
@@ -134,6 +159,9 @@ export function buildIndex(data: CityData): CityIndex {
     return best;
   }
 
+  // states that share a name (Punjab in India and in Pakistan) need their country too
+  const regionCount = new Map<string, number>();
+  for (const r of regions) regionCount.set(r.name, (regionCount.get(r.name) ?? 0) + 1);
   // how many cities of 100,000 people or more share each name
   const bigNames = new Map<string, number>();
   cities.forEach((c, i) => { if (c.pop >= 100_000) bigNames.set(names[i], (bigNames.get(names[i]) ?? 0) + 1); });
@@ -141,6 +169,7 @@ export function buildIndex(data: CityData): CityIndex {
   const isAmbiguous = (c: City) => {
     const n = norm(c.name);
     const others = (bigNames.get(n) ?? 0) - (c.pop >= 100_000 ? 1 : 0);
+    if (c.region) return others > 0 || countryNames.has(n) || (regionCount.get(n) ?? 0) > 1;
     return others > 0 || countryNames.has(n) || REGION_NAMES.has(n);
   };
 

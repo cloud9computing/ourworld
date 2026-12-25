@@ -51,7 +51,7 @@ const MINE = process.env.MINE ? process.env.MINE.split(',') : ['Chennai', 'Kyoto
     await page.locator('h2.question, .chapter').first().waitFor();
     const chapter = page.getByText('Tap to continue');
     if (await chapter.isVisible().catch(() => false)) await chapter.click();
-    await page.getByLabel('Search for a city').fill(city);
+    await page.getByLabel('Search for a place').fill(city);
     await page.locator('.results button').first().waitFor();
     await page.locator('.results button').first().click();
     await page.waitForTimeout(800);

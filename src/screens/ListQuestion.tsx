@@ -22,7 +22,7 @@ export function ListQuestion({ title, hint, step, index, initial, placesSoFar, o
       <p className="eyebrow">{step}</p>
       <h2 className="question">{title}</h2>
       <p className="hint">{hint}</p>
-      {!full && <PlaceSearch index={index} onPick={c => add([c])} autoFocus={false} />}
+      {!full && <PlaceSearch index={index} onPick={c => add([c])} autoFocus={false} citiesFirst={/\bcity\b/i.test(title)} />}
       <details className="paste">
         <summary>Paste a list instead</summary>
         <textarea value={paste} onChange={e => setPaste(e.target.value)} placeholder="Goa, Langkawi, Vienna" rows={3} aria-label="Paste a list of places" />
@@ -42,7 +42,7 @@ export function ListQuestion({ title, hint, step, index, initial, placesSoFar, o
           </div>
         </div>
       )}
-      {unmatched.length > 0 && <p className="hint">Couldn’t find {unmatched.map(u => `“${u}”`).join(', ')}. Try another spelling or the nearest bigger city.</p>}
+      {unmatched.length > 0 && <p className="hint">Couldn’t find {unmatched.map(u => `“${u}”`).join(', ')}. Try another spelling, or the state or region it’s in.</p>}
       {cities.length > 0 && (
         <div className="chips">
           {cities.map(c => <button key={c.id} className="chip on" onClick={() => setIds(ids.filter(i => i !== c.id))} aria-label={`Remove ${c.name}`}>{c.name} ×</button>)}

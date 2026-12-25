@@ -64,8 +64,10 @@ export const copy = {
   tapToSee: (viewer: string, owner: string) => `${viewer}, tap to see ${owner}’s`,
   same: 'We both said it',
   sameSub: 'It becomes a bright star on our map.',
-  sameRegion: (country: string) => `Different cities, same corner of ${country}`,
-  sameRegionNear: 'Different cities, close neighbours',
+  sameRegion: (country: string) => `Different places, same corner of ${country}`,
+  /** v20: one of us said a state, the other a city in it. */
+  isIn: (city: string, region: string) => `${city} is in ${region}`,
+  sameRegionNear: 'Different places, close neighbours',
   twoGood: (noun: string) => `Two good ${noun}`,
   onlyOne: (who: string) => `Only ${who} remembered this one`,
   sameDreamSub: 'Added to our places to explore.',

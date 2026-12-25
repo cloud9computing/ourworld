@@ -27,7 +27,7 @@ export function Landing({ land, status, share, onStart, onScanInvite, onContinue
       </>}
       <button className="link center" onClick={onScanInvite}>{copy.haveInvite}</button>
       {status !== 'none' && <button className="link center" onClick={onClear}>Clear this game</button>}
-      <p className="fine center">Your answers stay on your phones. Nothing is sent to us. City data from GeoNames (CC BY 4.0), map from Natural Earth.</p>
+      <p className="fine center">Your answers stay on your phones. Nothing is sent to us. Place data from GeoNames (CC BY 4.0), map from Natural Earth.</p>
     </main>
   );
 }

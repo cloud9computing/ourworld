@@ -1,7 +1,7 @@
 import { chartAngle, distanceKm, slerp, toLatLon, vec, angle, type LatLon, type Projection, type XY } from './geo';
 import { edge, hugOutline } from './fit';
 
-export type Place = LatLon & { id: number; name: string; cc: string; admin: string; pop?: number };
+export type Place = LatLon & { id: number; name: string; cc: string; admin: string; pop?: number; /** A state or region, pinned at its middle (v20). */ region?: boolean };
 export type Dot = Place & { members: Place[] };
 
 export const MERGE_KM = 50;

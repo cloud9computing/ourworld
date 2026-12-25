@@ -1,9 +1,11 @@
 // Builds data/cities.json from GeoNames data (via the all-the-cities package, CC BY 4.0 GeoNames).
-// Row: [geonameId, name, altName, countryCode, adminCode, lat, lon, population, isCapital, timeZoneIndex]
+// and data/regions.json (Natural Earth states and provinces, public domain: scripts/build-regions.mjs).
+// Row: [geonameId, name, altName, countryCode, adminCode, lat, lon, population, kind, timeZoneIndex]
+// kind: 0 city, 1 capital, 2 state or region (its adminCode is that of the cities in it, or '')
 // Also: tz (IANA time zone names), cont (country -> continent code), small (countries small enough
 // that two cities in them count as "the same corner").
 import { createRequire } from 'module';
-import { writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import { createHash } from 'crypto';
 const require = createRequire(import.meta.url);
 const cities = require('all-the-cities');
@@ -12,7 +14,11 @@ const { countries } = require('countries-list');
 
 // Small places people often name (islands, mountain towns), kept even under 15,000 people.
 const EXTRA_IDS = new Set([252920, 256344, 6204696, 2657928, 3170051, 5892532, 2660253, 3183130, 257056, 3027301, 5849996,
-  1270448, 1253392, 1265896, 1259148, 1228051, 1580541, 1713917, 1716834]);
+  1270448, 1253392, 1265896, 1259148, 1228051, 1580541, 1713917, 1716834,
+  // v20: Cherrapunji, Manali, Tawang, Ziro, Dharamsala, Mahabaleshwar, Matheran; Portofino, Goreme, Lauterbrunnen,
+  // Pai, Sa Pa, Paro, Uyuni, San Pedro de Atacama, Giethoorn, Moab, Aspen, Whistler
+  1274406, 1263967, 1254832, 1252668, 1272832, 1264491, 1263370, 3170092, 313947, 2659992,
+  1151601, 1568043, 1252490, 3901903, 3871781, 2755517, 5543307, 5412230, 6180144]);
 // Well-known places that GeoNames' city list doesn't have. Ids from 4,000,000,000 up are reserved for these:
 // never reuse or renumber one (they travel in the answer codes).
 const CURATED = [
@@ -26,6 +32,53 @@ const CURATED = [
   [4000000007, 'Bali', 'ID', -8.41, 115.19],
   [4000000008, 'Langkawi', 'MY', 6.35, 99.80],
   [4000000009, 'Santorini', 'GR', 36.39, 25.46],
+  // v20: small places people dream of
+  [4000000010, 'Mawlynnong', 'IN', 25.20, 91.92],
+  [4000000011, 'Dawki', 'IN', 25.19, 92.02],
+  [4000000012, 'Pelling', 'IN', 27.30, 88.24],
+  [4000000013, 'Kaziranga', 'IN', 26.58, 93.17],
+  [4000000014, 'Gulmarg', 'IN', 34.05, 74.38],
+  [4000000015, 'Pahalgam', 'IN', 34.02, 75.32],
+  [4000000016, 'Nainital', 'IN', 29.38, 79.46],
+  [4000000017, 'Auli', 'IN', 30.53, 79.57],
+  [4000000018, 'Kasol', 'IN', 32.01, 77.31],
+  [4000000019, 'Kaza', 'IN', 32.23, 78.07],
+  [4000000020, 'Coonoor', 'IN', 11.35, 76.80],
+  [4000000021, 'Yercaud', 'IN', 11.78, 78.21],
+  [4000000022, 'Araku Valley', 'IN', 18.33, 82.87],
+  [4000000023, 'Khajuraho', 'IN', 24.85, 79.93],
+  [4000000024, 'Cinque Terre', 'IT', 44.13, 9.72],
+  [4000000025, 'Machu Picchu', 'PE', -13.16, -72.54],
+  [4000000026, 'Mont-Saint-Michel', 'FR', 48.62, -1.50],
+  [4000000027, 'Big Sur', 'US', 36.27, -121.81],
+  [4000000028, 'El Chalten', 'AR', -49.33, -72.89],
+];
+// v20: regions people name that aren't a state in data/regions.json. They have no GeoNames code, so nothing is
+// "in" them. Same id range as above, from 4,000,001,000.
+const REGIONS = [
+  [4000001000, 'Patagonia', 'AR', -47.00, -71.00],
+  [4000001001, 'Spiti Valley', 'IN', 32.20, 78.10],
+  [4000001002, 'Swiss Alps', 'CH', 46.50, 8.00],
+  [4000001003, 'Scottish Highlands', 'GB', 57.30, -4.80],
+  [4000001004, 'French Riviera', 'FR', 43.60, 7.10],
+  [4000001005, 'Provence', 'FR', 43.80, 5.40],
+  [4000001006, 'Cappadocia', 'TR', 38.65, 34.80],
+  [4000001007, 'Amalfi Coast', 'IT', 40.65, 14.55],
+  [4000001008, 'Dolomites', 'IT', 46.45, 11.85],
+  [4000001010, 'Lake District', 'GB', 54.50, -3.10],
+  [4000001011, 'Cornwall', 'GB', 50.40, -4.90],
+  [4000001012, 'Cotswolds', 'GB', 51.80, -1.90],
+  [4000001013, 'Bavarian Alps', 'DE', 47.55, 11.20],
+  [4000001014, 'Black Forest', 'DE', 48.20, 8.20],
+  [4000001015, 'Lake Como', 'IT', 46.02, 9.26],
+  [4000001016, 'Okinawa Islands', 'JP', 26.50, 127.95],
+  [4000001017, 'Madeira', 'PT', 32.75, -17.00],
+  [4000001018, 'Azores', 'PT', 37.78, -25.50],
+  [4000001020, 'Burgundy', 'FR', 47.05, 4.60],
+  [4000001021, 'Yosemite', 'US', 37.75, -119.59],
+  [4000001022, 'Yellowstone', 'US', 44.60, -110.50],
+  [4000001023, 'Serengeti', 'TZ', -2.33, 34.83],
+  [4000001024, 'Masai Mara', 'KE', -1.50, 35.15],
 ];
 const picked = cities
   .filter(c => c.population >= 15000 || c.featureCode === 'PPLC' || EXTRA_IDS.has(c.cityId))
@@ -39,11 +92,35 @@ const tzOf = (lat, lon) => {
   return tzIndex.get(name);
 };
 
-const curated = CURATED.map(([id, name, cc, lat, lon]) => ({ cityId: id, name, altName: '', country: cc, adminCode: '', population: 1, featureCode: 'PPL', loc: { coordinates: [lon, lat] } }));
+// a curated place's state: that of the nearest city, so "Mawlynnong is in Meghalaya" works
+const stateNear = (cc, lat, lon) => cities.filter(c => c.country === cc && c.adminCode)
+  .map(c => [(c.loc.coordinates[1] - lat) ** 2 + ((c.loc.coordinates[0] - lon) * Math.cos(lat * Math.PI / 180)) ** 2, c.adminCode]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? '';
+const curated = CURATED.map(([id, name, cc, lat, lon]) => ({ cityId: id, name, altName: '', country: cc, adminCode: stateNear(cc, lat, lon), population: 1, featureCode: 'PPL', loc: { coordinates: [lon, lat] } }));
 const rows = [...picked, ...curated].map(c => {
   const lat = +c.loc.coordinates[1].toFixed(3), lon = +c.loc.coordinates[0].toFixed(3);
   return [c.cityId, c.name, c.altName || '', c.country, c.adminCode || '', lat, lon, c.population, c.featureCode === 'PPLC' ? 1 : 0, tzOf(lat, lon)];
 });
+
+// Regions come after every city (so "the first city that matches" is still a city), with 2 where a capital has 1.
+// Goa, Bali and Langkawi were answers before there were regions: they keep their ids and become the region.
+const states = JSON.parse(readFileSync(new URL('../data/regions.json', import.meta.url), 'utf8'));
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const taken = new Set(rows.map(r => r[0]));
+const named = new Map(rows.slice(-curated.length).map(r => [`${r[3]}:${plain(r[1])}`, r]));
+const cityCount = rows.length;
+const seen = new Set();
+for (const [id, name, alt, cc, code, lat, lon] of states) {
+  const same = named.get(`${cc}:${plain(name)}`);
+  if (same) { same[4] = code; same[8] = 2; continue; }
+  // not the state of Mexico (people mean the country), a second state of one name, or one named after a small city in it
+  if (plain(name) === plain(countries[cc]?.name ?? '') || seen.has(`${cc}:${plain(name)}`)) continue;
+  if (rows.some(r => r[8] !== 2 && r[3] === cc && plain(r[1]) === plain(name) && Math.hypot(r[5] - lat, r[6] - lon) < 1.5)) continue;
+  seen.add(`${cc}:${plain(name)}`);
+  if (taken.has(id)) throw new Error(`id ${id} (${name}) is taken`);
+  rows.push([id, name, alt, cc, code, lat, lon, 0, 2, tzOf(lat, lon)]);
+}
+for (const [id, name, cc, lat, lon] of REGIONS) rows.push([id, name, '', cc, '', lat, lon, 0, 2, tzOf(lat, lon)]);
+if (new Set(rows.map(r => r[0])).size !== rows.length) throw new Error('two places share an id');
 
 const cont = {};
 for (const cc of new Set(rows.map(r => r[3]))) cont[cc] = countries[cc]?.continent ?? '';
@@ -52,7 +129,7 @@ for (const cc of new Set(rows.map(r => r[3]))) cont[cc] = countries[cc]?.contine
 const R = 6371, D = Math.PI / 180;
 const dist = (a, b) => 2 * R * Math.asin(Math.sqrt(Math.sin((b[0] - a[0]) * D / 2) ** 2 + Math.cos(a[0] * D) * Math.cos(b[0] * D) * Math.sin((b[1] - a[1]) * D / 2) ** 2));
 const byCc = new Map();
-for (const r of rows) { if (!byCc.has(r[3])) byCc.set(r[3], []); byCc.get(r[3]).push([r[5], r[6]]); }
+for (const r of rows.slice(0, cityCount)) { if (!byCc.has(r[3])) byCc.set(r[3], []); byCc.get(r[3]).push([r[5], r[6]]); }
 const small = [];
 for (const [cc, pts] of byCc) {
   const mid = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
@@ -62,4 +139,4 @@ for (const [cc, pts] of byCc) {
 const body = JSON.stringify({ tz: tzNames, cont, small: small.sort(), rows });
 const v = createHash('sha256').update(body).digest('hex').slice(0, 8);
 writeFileSync('data/cities.json', `{"v":"${v}",${body.slice(1)}`);
-console.log(`wrote ${rows.length} cities, ${tzNames.length} time zones, ${small.length} small countries, version ${v}`);
+console.log(`wrote ${cityCount} cities, ${rows.length - cityCount} regions, ${tzNames.length} time zones, ${small.length} small countries, version ${v}`);

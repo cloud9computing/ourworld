@@ -37,7 +37,7 @@ export function Question({ q, partner, index, current, chips, uses, placesSoFar,
       {chosen ? (
         <p className="chosen"><strong>{chosen.name}</strong> <span>{chosen.country}</span></p>
       ) : null}
-      {!picked && <PlaceSearch index={index} onPick={choose} />}
+      {!picked && <PlaceSearch index={index} onPick={choose} citiesFirst={/\bcity\b/i.test(text)} />}
       {!picked && chips.length > 0 && (
         <div className="named">
           <p className="eyebrow">Already named</p>
