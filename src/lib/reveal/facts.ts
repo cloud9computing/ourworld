@@ -52,7 +52,8 @@ export function connectingFact(a: City, b: City, index: Pick<CityIndex, 'nearest
   const [na, nb] = whose ?? [a.name, b.name];
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const d = distanceKm(a, b);
-  // 1. same country, close
+  // 1. same country, close (a state's middle says little about how near it is, so not for those)
+  if (a.cc === b.cc && d < 300 && (a.region || b.region)) return '';
   if (a.cc === b.cc && d < 300) return `Same country, ${km(d)} apart.`;
   // 2. same parallel
   if (Math.abs(a.lat - b.lat) <= 1) {

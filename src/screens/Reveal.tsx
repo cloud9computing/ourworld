@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { copy } from '../data/copy';
 import { byId, JUST_MET, promptText, sharedText, type BankQuestion, type Tier } from '../data/bank';
-import { classify, compareLists } from '../lib/reveal/reveal';
+import { cityInRegion, classify, compareLists } from '../lib/reveal/reveal';
 import { connectingFact } from '../lib/reveal/facts';
 import { alreadyShared, beenKey, exploreCount, exploreList } from '../lib/explore';
 import type { City, CityIndex } from '../lib/places/index';
@@ -197,7 +197,7 @@ export function Reveal({ a, b, tier, round, questions, index, land, mask, been, 
         </div>
       )}
       {flipped >= 2 && (guess
-        ? <GuessOutcome q={q} guesser={first} same={m === 'same'} guessCity={c1} round={round} />
+        ? <GuessOutcome q={q} guesser={first} same={m === 'same'} guessCity={c1} truth={c2} round={round} />
         : <PairOutcome q={q} m={m} a={a} b={b} ca={c1} cb={c2} index={index} round={round} />)}
     </>);
   } else if (step.kind === 'lists') {
@@ -318,10 +318,12 @@ function PairOutcome({ q, m, a, b, ca, cb, index, round }: {
     </div>);
   }
   // a fact links the two places without naming them again: they're on the cards
-  const fact = ca && cb ? connectingFact(ca, cb, index, new Date(), [`${a.name}’s place`, `${b.name}’s`]) : '';
+  const inside = cityInRegion(ca, cb);
+  const fact = ca && cb && !inside ? connectingFact(ca, cb, index, new Date(), [`${a.name}’s place`, `${b.name}’s`]) : '';
   let line: string;
   const who = m === 'onlyA' ? a.name : b.name;
-  if (dream) line = m === 'region' || m === 'different' ? copy.twoDreams : copy.onlyDream(who);
+  if (inside) line = copy.isIn(inside[0].name, inside[1].name);
+  else if (dream) line = m === 'region' || m === 'different' ? copy.twoDreams : copy.onlyDream(who);
   else if (m === 'region') line = ca!.cc === cb!.cc ? copy.sameRegion(ca!.country) : copy.sameRegionNear;
   else if (m === 'different') line = copy.twoGood(q.noun);
   else line = copy.onlyOne(who);
@@ -334,11 +336,12 @@ function PairOutcome({ q, m, a, b, ca, cb, index, round }: {
   </div>);
 }
 
-function GuessOutcome({ q, guesser, same, guessCity, round }: {
-  q: BankQuestion; guesser: Person; same: boolean; guessCity?: City; round: number;
+function GuessOutcome({ q, guesser, same, guessCity, truth, round }: {
+  q: BankQuestion; guesser: Person; same: boolean; guessCity?: City; truth?: City; round: number;
 }) {
+  const inside = cityInRegion(guessCity, truth); // close: the state, but not the city
   return (<div className={`outcome ${same ? 'same' : ''}`}>
-    {same ? <p className="hero-line center">{copy.guessedRight(guesser.name)}</p> : <p className="line center">{copy.nowYouKnow}</p>}
+    {same ? <p className="hero-line center">{copy.guessedRight(guesser.name)}</p> : <p className="line center">{inside ? copy.isIn(inside[0].name, inside[1].name) : copy.nowYouKnow}</p>}
     {guessCity && <PromptCard ask={guesser.name} text={promptText(q, round)} />}
   </div>);
 }

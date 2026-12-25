@@ -69,7 +69,7 @@ export function App() {
   // v19: straight from the reveal, every place is already coloured in, so the ending doesn't play the wave again
   const [fromReveal, setFromReveal] = useState('');
 
-  useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the city list. Check your connection and reload.')); }, []);
+  useEffect(() => { loadIndex().then(setIndex).catch(() => setNotice('Couldn’t load the list of places. Check your connection and reload.')); }, []);
   useEffect(() => { loadLand().then(setLand).catch(() => { /* the map is decoration until the reveal */ }); }, []);
   // v18: the finer land for zoomed views, once the game is far enough along to need it
   const [mask, setMask] = useState<LandMask | undefined>();

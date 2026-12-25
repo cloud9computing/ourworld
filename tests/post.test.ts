@@ -40,7 +40,7 @@ describe('the stats line (v16 section 6)', () => {
 });
 
 describe('the highlight (v17 section 3)', () => {
-  const kyoto = c('Kyoto'), victoria = c('Victoria');
+  const kyoto = c('Kyoto'), victoria = index.search('Victoria', 20).find(x => x.cc === 'CA')!;
   const names: [string, string] = ['Tara', 'Ravi'];
   const stop = (place: ReturnType<typeof c>, o: Partial<PostStop> = {}): PostStop => ({ place, state: 'neither', bothDream: true, ask: 'each other', ...o });
   const hl = (next: PostStop | undefined, o: { showPlace?: boolean; showNames?: boolean } = {}) =>

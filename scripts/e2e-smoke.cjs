@@ -13,8 +13,9 @@ fs.mkdirSync(OUT, { recursive: true });
 const shot = (page, name, full = false) => page.screenshot({ path: path.join(OUT, name), fullPage: full });
 
 // 12 answers each (null = skip). Position 4 is in Act 2 for both: same place (Goa) to see the "same" reveal.
-const RAVI = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', null, 'Reykjavik', 'Hanoi', 'Cape Town'];
-const TARA = ['Cochin', 'Melbourne', 'Barcelona', 'Wayanad', 'Goa', 'Vienna', 'Langkawi', 'Bali', 'Istanbul', 'Reykjavik', 'Sydney', 'Lima'];
+// Position 10 (v20): a state for Ravi and a city in it for Tara.
+const RAVI = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', null, 'Reykjavik', 'Meghalaya', 'Cape Town'];
+const TARA = ['Cochin', 'Melbourne', 'Barcelona', 'Wayanad', 'Goa', 'Vienna', 'Langkawi', 'Bali', 'Istanbul', 'Reykjavik', 'Shillong', 'Lima'];
 
 async function newPhone(browser) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.DPR || 1) });
@@ -24,6 +25,7 @@ async function newPhone(browser) {
   return page;
 }
 
+let stateSeen = false;
 async function answerAll(page, cities, shots) {
   for (let i = 0; i < cities.length; i++) {
     // chapter cards between acts
@@ -35,7 +37,7 @@ async function answerAll(page, cities, shots) {
     }
     const city = cities[i];
     if (!city) { await page.getByRole('button', { name: 'Skip this one' }).click(); continue; }
-    await page.getByLabel('Search for a city').fill(city);
+    await page.getByLabel('Search for a place').fill(city);
     try { await page.locator('.results button').first().waitFor({ timeout: 8000 }); }
     catch (e) { await shot(page, `fail-${i}.png`); throw new Error(`no results for ${city} at question ${i + 1}`); }
     if (shots && i === 4) await shot(page, '05-question.png');
@@ -178,7 +180,10 @@ async function answerAll(page, cities, shots) {
     if (/Take your time/.test(body)) throw new Error('"Take your time" is still shown');
     const onCards = await ravi.locator('.card .city').allTextContents();
     const elsewhere = (await ravi.locator('.reveal-q, .outcome p, .prompt-card').allTextContents()).join(' | ');
-    for (const name of onCards) if (elsewhere.includes(name)) throw new Error(`"${name}" repeated outside its card: ${elsewhere}`);
+    // (v20: a state and a city in it are the exception, since how they fit together is the point)
+    const isIn = onCards.length === 2 && elsewhere.includes('Shillong is in Meghalaya');
+    if (isIn) { stateSeen = true; await shot(ravi, '09d-state.png'); }
+    else for (const name of onCards) if (elsewhere.includes(name)) throw new Error(`"${name}" repeated outside its card: ${elsewhere}`);
     if (/[\u0300-\u036f]/.test(body.normalize('NFD'))) throw new Error(`diacritics on screen: ${body}`);
     console.log(`reveal ${q}:`, [...new Set(lines)].join(' | '));
     if (lines.some(l => /, happiest in/.test(l)) && !fs.existsSync(path.join(OUT, '09c-happiest.png'))) await shot(ravi, '09c-happiest.png');
@@ -367,6 +372,7 @@ async function answerAll(page, cities, shots) {
   await ravi.locator('main.ending[data-phase="5"]').waitFor({ timeout: 10000 });
   const kept = await ravi.locator('.w-next-name').count() ? await ravi.locator('.w-next-name').textContent() : '(none)';
   console.log('reload after finishing: "This is Our World" plays again; next stop', kept);
+  if (!stateSeen) throw new Error('never saw "Shillong is in Meghalaya"');
   await browser.close();
   console.log(process.exitCode ? 'FAILED' : 'OK');
 })().catch(e => { console.error(e); process.exit(1); });
