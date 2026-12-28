@@ -14,7 +14,7 @@ const shot = (page, name, full = false) => page.screenshot({ path: path.join(OUT
 
 // 12 answers each (null = skip). Position 4 is in Act 2 for both: same place (Goa) to see the "same" reveal.
 // Position 10 (v20): a state for Ravi and a city in it for Tara.
-const RAVI = ['Chennai', 'Kyoto', 'Vienna', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', null, 'Reykjavik', 'Meghalaya', 'Cape Town'];
+const RAVI = ['Thiruvananthapuram', 'Jammu and Kashmir', 'Ho Chi Minh City', 'Lisbon', 'Goa', 'Seville', 'Paris', 'Rome', null, 'Reykjavik', 'Meghalaya', 'Cape Town'];
 const TARA = ['Cochin', 'Melbourne', 'Barcelona', 'Wayanad', 'Goa', 'Vienna', 'Langkawi', 'Bali', 'Istanbul', 'Reykjavik', 'Shillong', 'Lima'];
 
 async function newPhone(browser) {
@@ -23,6 +23,19 @@ async function newPhone(browser) {
   page.on('pageerror', e => { console.error('page error:', e); process.exitCode = 1; });
   page.on('dialog', d => d.accept());
   return page;
+}
+
+// Longer first names than ours, so the cards' labels wrap: a player's answers once vanished under them (v21).
+const [A, B] = (process.env.NAMES || 'Alexander,Vasundhara').split(',');
+
+/** Everything on every card shows in full: nothing squashed, trimmed or outside the card. */
+async function cardsFit(page, where) {
+  const bad = await page.evaluate(() => [...document.querySelectorAll('.reveal .card')].flatMap(card => {
+    const c = { h: card.clientHeight, sh: card.scrollHeight };
+    return [...card.children].filter(e => e.clientHeight < e.scrollHeight * 0.85 || e.scrollWidth > e.clientWidth + 1 || c.sh > c.h + 1)
+      .map(e => `${e.className.trim()} "${e.textContent}" ${e.clientHeight} of ${e.scrollHeight} px`);
+  }));
+  if (bad.length) throw new Error(`cut off on a card ${where}: ${bad.join('; ')}`);
 }
 
 let stateSeen = false;
@@ -60,8 +73,8 @@ async function answerAll(page, cities, shots) {
   if (lines > 2) throw new Error(`landing headline wraps to ${lines} lines at 390 px`);
   console.log('landing headline lines at 390 px:', lines);
   await ravi.getByRole('button', { name: 'Find out together' }).click();
-  await ravi.getByLabel('Your name').fill('Ravi');
-  await ravi.getByLabel('Your partner').fill('Tara');
+  await ravi.getByLabel('Your name').fill(A);
+  await ravi.getByLabel('Your partner').fill(B);
   await ravi.getByRole('button', { name: TIER, exact: true }).click();
   await ravi.getByLabel('We’re both 18 or over').check();
   await shot(ravi, '02-names.png');
@@ -78,7 +91,7 @@ async function answerAll(page, cities, shots) {
   await tara.getByRole('button', { name: 'I’m in' }).click();
   await tara.locator('h2.question').waitFor();
 
-  await ravi.getByRole('button', { name: 'Tara’s in. Start' }).click();
+  await ravi.getByRole('button', { name: `${B}’s in. Start` }).click();
 
   // F5–F7: both answer
   await answerAll(ravi, RAVI, true);
@@ -116,7 +129,7 @@ async function answerAll(page, cities, shots) {
   console.log('unsealed stranger:', await stranger.locator('.notice').textContent());
 
   // swap: Ravi scans in-app (paste fallback), Tara opens Ravi's link from the camera app
-  await ravi.getByRole('button', { name: 'Scan Tara’s code' }).click();
+  await ravi.getByRole('button', { name: `Scan ${B}’s code` }).click();
   const pasteBtn = ravi.getByRole('button', { name: 'Paste a link instead' });
   await ravi.waitForTimeout(500);
   if (await pasteBtn.isVisible()) await pasteBtn.click();
@@ -187,6 +200,14 @@ async function answerAll(page, cities, shots) {
     if (/[\u0300-\u036f]/.test(body.normalize('NFD'))) throw new Error(`diacritics on screen: ${body}`);
     console.log(`reveal ${q}:`, [...new Set(lines)].join(' | '));
     if (lines.some(l => /, happiest in/.test(l)) && !fs.existsSync(path.join(OUT, '09c-happiest.png'))) await shot(ravi, '09c-happiest.png');
+    await cardsFit(ravi, `at step ${q}`);
+    if (await ravi.locator('.card').count()) {
+      await ravi.setViewportSize({ width: 360, height: 740 });
+      await ravi.waitForTimeout(150);
+      await cardsFit(ravi, `at step ${q}, 360 px wide`);
+      if (q === 8) await shot(ravi, '09f-long-360.png');
+      await ravi.setViewportSize({ width: 390, height: 844 });
+    }
     const same = await ravi.locator('.cards.one .card.glow').count();
     if (same && !fs.existsSync(path.join(OUT, '09-reveal-same.png'))) await shot(ravi, '09-reveal-same.png');
     if (await ravi.locator('.more').count()) { await ravi.waitForTimeout(1200); await shot(ravi, '09b-and-more.png'); }
