@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classify, compareLists } from '../src/lib/reveal/reveal';
+import { nameSize } from '../src/components/Cards';
 import type { Place } from '../src/lib/shape/polygon';
 
 const P = (id: number, lat: number, lon: number, cc: string, admin = ''): Place => ({ id, name: String(id), lat, lon, cc, admin });
@@ -17,5 +18,13 @@ describe('reveal states', () => {
     expect(r.both.map(p => p.id)).toEqual([4]);
     expect(r.onlyA.map(p => p.id)).toEqual([1]);
     expect(r.onlyB.map(p => p.id)).toEqual([5]);
+  });
+});
+
+describe('name cards', () => {
+  it('sets long names, and long single words, smaller', () => {
+    expect(['Goa', 'Meghalaya', 'San Francisco'].map(nameSize)).toEqual(['', '', '']);
+    expect(['Ho Chi Minh City', 'Visakhapatnam', 'Jammu and Kashmir'].map(nameSize)).toEqual(['long', 'long', 'long']);
+    expect(['Thiruvananthapuram', 'Andaman and Nicobar Islands'].map(nameSize)).toEqual(['xlong', 'xlong']);
   });
 });

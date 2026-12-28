@@ -401,11 +401,19 @@ button.outline:active { border-color: var(--pink); }
 .stage-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
 /* name cards: no map of their own (the globe shows where), so they're short */
 .cards.one { grid-template-columns: minmax(0, min(72%, 270px)); }
-.cards.one .flip, .cards.one .card, .cards.two .flip { aspect-ratio: auto; height: 96px; }
+/* a card is as tall as what's on it, never less: long names, labels that wrap and larger text all push it taller,
+   and nothing on it is ever trimmed. Both faces share one grid cell, so a card is its full height before it turns. */
+.cards.one .flip, .cards.one .card, .cards.two .flip { aspect-ratio: auto; height: auto; min-height: 96px; }
+.cards .flip, .cards .flip-inner, .cards .face.front { display: grid; grid-template-columns: minmax(0, 1fr); }
+.cards .flip-inner { height: auto; }
+.cards .face { position: relative; inset: auto; grid-area: 1 / 1; min-width: 0; }
 .card.name-card { justify-content: center; padding: 10px 0; gap: 2px; }
-.card.name-card .who { margin-top: 0; }
-.card.name-card .city { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.name-card > * { flex: none; }
+.card.name-card .who { margin-top: 0; text-wrap: balance; }
+.card.name-card .city { overflow-wrap: anywhere; text-wrap: balance; }
 .cards.two .card.name-card .city { font-size: 24px; }
+.cards.two .card.name-card .city.long { font-size: 20px; }
+.cards.two .card.name-card .city.xlong { font-size: clamp(14px, 4.15vw, 17px); line-height: 1.15; }
 .reveal-body { animation: fadeIn .3s ease-out; }
 .reveal .so-far { padding-top: 0; }
 .reveal .more { padding-top: 0; justify-items: center; }
@@ -420,8 +428,10 @@ button.outline:active { border-color: var(--pink); }
 @media (max-height: 700px) {
   .stage { height: 40dvh; }
   .stage.big { height: 50dvh; }
-  .cards.one .flip, .cards.one .card, .cards.two .flip { height: 82px; }
+  .cards.one .flip, .cards.one .card, .cards.two .flip { min-height: 82px; }
   .card .city, .cards.two .card.name-card .city { font-size: 22px; }
+  .cards.two .card.name-card .city.long { font-size: 19px; }
+  .cards.two .card.name-card .city.xlong { font-size: clamp(14px, 4.15vw, 17px); }
   .stage-top { padding-top: 10px; }
   .stage-top .reveal-q { font-size: 23px; }
 }
@@ -545,7 +555,8 @@ button.outline:active { border-color: var(--pink); }
 .xm-also { margin: 0; font-size: 13px; color: var(--muted); }
 .xm-card .prompt-card { max-width: none; margin-top: 6px; }
 .xm-steps { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
-.xm-steps .link { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.xm-steps .link { max-width: 40%; text-align: left; overflow-wrap: anywhere; font-size: 14px; }
+.xm-steps .link:last-child { text-align: right; }
 .xm-dots { display: flex; gap: 5px; }
 .xm-dots i { width: 5px; height: 5px; border-radius: 50%; background: #4a4058; }
 .xm-dots i.on { background: var(--pink); }
