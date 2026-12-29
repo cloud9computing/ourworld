@@ -7,6 +7,7 @@
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync } from 'fs';
 import { createHash } from 'crypto';
+import { NAMES } from './place-names.mjs';
 const require = createRequire(import.meta.url);
 const cities = require('all-the-cities');
 const tzLookup = require('@photostructure/tz-lookup');
@@ -52,6 +53,89 @@ const CURATED = [
   [4000000026, 'Mont-Saint-Michel', 'FR', 48.62, -1.50],
   [4000000027, 'Big Sur', 'US', 36.27, -121.81],
   [4000000028, 'El Chalten', 'AR', -49.33, -72.89],
+  // v22: getaways and pilgrimages, from trying what a couple would type
+  [4000000029, 'Thekkady', 'IN', 9.60, 77.17, '13'],
+  [4000000030, 'Kumarakom', 'IN', 9.62, 76.43],
+  [4000000031, 'Vagamon', 'IN', 9.69, 76.91],
+  [4000000032, 'Sabarimala', 'IN', 9.43, 77.08, '13'],
+  [4000000033, 'Athirappilly', 'IN', 10.29, 76.57],
+  [4000000034, 'Bekal', 'IN', 12.39, 75.03],
+  [4000000035, 'Mahabalipuram', 'IN', 12.62, 80.19],
+  [4000000036, 'Velankanni', 'IN', 10.68, 79.84],
+  [4000000037, 'Hogenakkal', 'IN', 12.12, 77.78],
+  [4000000038, 'Yelagiri', 'IN', 12.58, 78.64],
+  [4000000039, 'Chettinad', 'IN', 10.16, 78.78],
+  [4000000040, 'Auroville', 'IN', 12.01, 79.81],
+  [4000000041, 'Kabini', 'IN', 11.94, 76.35],
+  [4000000042, 'Bandipur', 'IN', 11.67, 76.63, '19'],
+  [4000000043, 'Jog Falls', 'IN', 14.23, 74.81],
+  [4000000044, 'Shravanabelagola', 'IN', 12.86, 76.49],
+  [4000000045, 'Gandikota', 'IN', 14.81, 78.29],
+  [4000000046, 'Nagarjuna Sagar', 'IN', 16.57, 79.31],
+  [4000000047, 'Anjuna', 'IN', 15.58, 73.74],
+  [4000000048, 'Palolem', 'IN', 15.01, 74.02],
+  [4000000049, 'Baga', 'IN', 15.56, 73.75],
+  [4000000050, 'Khandala', 'IN', 18.76, 73.38],
+  [4000000051, 'Panchgani', 'IN', 17.92, 73.80],
+  [4000000052, 'Ganpatipule', 'IN', 17.15, 73.27],
+  [4000000053, 'Tarkarli', 'IN', 16.03, 73.48],
+  [4000000054, 'Ajanta Caves', 'IN', 20.55, 75.70],
+  [4000000055, 'Ellora', 'IN', 20.03, 75.18],
+  [4000000056, 'Kutch', 'IN', 23.60, 69.80],
+  [4000000057, 'Rann of Kutch', 'IN', 23.95, 69.85],
+  [4000000058, 'Saputara', 'IN', 20.58, 73.75, '09'],
+  [4000000059, 'Gir', 'IN', 21.13, 70.80],
+  [4000000060, 'Mount Abu', 'IN', 24.59, 72.71],
+  [4000000061, 'Ranthambore', 'IN', 26.02, 76.50],
+  [4000000062, 'Orchha', 'IN', 25.35, 78.64],
+  [4000000063, 'Pachmarhi', 'IN', 22.47, 78.43],
+  [4000000064, 'Kanha', 'IN', 22.33, 80.63],
+  [4000000065, 'Mandu', 'IN', 22.34, 75.40],
+  [4000000066, 'Omkareshwar', 'IN', 22.24, 76.15],
+  [4000000067, 'Mukteshwar', 'IN', 29.47, 79.65],
+  [4000000068, 'Lansdowne', 'IN', 29.84, 78.68],
+  [4000000069, 'Kedarnath', 'IN', 30.73, 79.07],
+  [4000000070, 'Badrinath', 'IN', 30.74, 79.49],
+  [4000000071, 'Chopta', 'IN', 30.49, 79.17],
+  [4000000072, 'Jim Corbett', 'IN', 29.53, 78.77],
+  [4000000073, 'Kufri', 'IN', 31.10, 77.27],
+  [4000000074, 'Dalhousie', 'IN', 32.54, 75.98],
+  [4000000075, 'Khajjiar', 'IN', 32.55, 76.06],
+  [4000000076, 'Bir', 'IN', 32.04, 76.72],
+  [4000000077, 'Kasauli', 'IN', 30.90, 76.96],
+  [4000000078, 'Sonamarg', 'IN', 34.30, 75.29],
+  [4000000079, 'Nubra Valley', 'IN', 34.60, 77.60],
+  [4000000080, 'Pangong Lake', 'IN', 33.75, 78.65],
+  [4000000081, 'Kargil', 'IN', 34.56, 76.13],
+  [4000000082, 'Kurseong', 'IN', 26.88, 88.28],
+  [4000000083, 'Digha', 'IN', 21.63, 87.51],
+  [4000000084, 'Mandarmani', 'IN', 21.66, 87.70],
+  [4000000085, 'Sundarbans', 'IN', 21.95, 88.80],
+  [4000000086, 'Shantiniketan', 'IN', 23.68, 87.68],
+  [4000000087, 'Lachung', 'IN', 27.69, 88.74],
+  [4000000088, 'Konark', 'IN', 19.89, 86.09],
+  [4000000089, 'Chilika Lake', 'IN', 19.70, 85.32],
+  [4000000090, 'Gopalpur', 'IN', 19.26, 84.90],
+  [4000000091, 'Bodh Gaya', 'IN', 24.70, 84.99],
+  [4000000092, 'Nalanda', 'IN', 25.14, 85.44],
+  [4000000093, 'Majuli', 'IN', 26.95, 94.17],
+  [4000000094, 'Loktak Lake', 'IN', 24.55, 93.80],
+  [4000000095, 'Havelock Island', 'IN', 12.02, 92.99],
+  [4000000096, 'Neil Island', 'IN', 11.83, 93.04],
+  [4000000097, 'Agatti', 'IN', 10.85, 72.19],
+  [4000000098, 'Phi Phi Islands', 'TH', 7.74, 98.77],
+  [4000000099, 'Halong Bay', 'VN', 20.90, 107.15],
+  [4000000100, 'Angkor Wat', 'KH', 13.41, 103.87],
+  [4000000101, 'Grindelwald', 'CH', 46.62, 8.04],
+  [4000000102, 'Grand Canyon', 'US', 36.06, -112.14],
+  [4000000103, 'Bora Bora', 'PF', -16.50, -151.74],
+  [4000000104, 'Petra', 'JO', 30.33, 35.44],
+  [4000000105, 'Nusa Penida', 'ID', -8.73, 115.54],
+  [4000000106, 'Lombok', 'ID', -8.57, 116.35],
+  [4000000107, 'Boracay', 'PH', 11.97, 121.92],
+  [4000000108, 'Hakone', 'JP', 35.23, 139.10],
+  [4000000109, 'Mount Fuji', 'JP', 35.36, 138.73],
+  [4000000110, 'McLeod Ganj', 'IN', 32.24, 76.32],
 ];
 // v20: regions people name that aren't a state in data/regions.json. They have no GeoNames code, so nothing is
 // "in" them. Same id range as above, from 4,000,001,000.
@@ -92,10 +176,10 @@ const tzOf = (lat, lon) => {
   return tzIndex.get(name);
 };
 
-// a curated place's state: that of the nearest city, so "Mawlynnong is in Meghalaya" works
+// a curated place's state: the code given (near a border), or that of the nearest city, so "Mawlynnong is in Meghalaya" works
 const stateNear = (cc, lat, lon) => cities.filter(c => c.country === cc && c.adminCode)
   .map(c => [(c.loc.coordinates[1] - lat) ** 2 + ((c.loc.coordinates[0] - lon) * Math.cos(lat * Math.PI / 180)) ** 2, c.adminCode]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? '';
-const curated = CURATED.map(([id, name, cc, lat, lon]) => ({ cityId: id, name, altName: '', country: cc, adminCode: stateNear(cc, lat, lon), population: 1, featureCode: 'PPL', loc: { coordinates: [lon, lat] } }));
+const curated = CURATED.map(([id, name, cc, lat, lon, code]) => ({ cityId: id, name, altName: '', country: cc, adminCode: code ?? stateNear(cc, lat, lon), population: 1, featureCode: 'PPL', loc: { coordinates: [lon, lat] } }));
 const rows = [...picked, ...curated].map(c => {
   const lat = +c.loc.coordinates[1].toFixed(3), lon = +c.loc.coordinates[0].toFixed(3);
   return [c.cityId, c.name, c.altName || '', c.country, c.adminCode || '', lat, lon, c.population, c.featureCode === 'PPLC' ? 1 : 0, tzOf(lat, lon)];
@@ -121,6 +205,21 @@ for (const [id, name, alt, cc, code, lat, lon] of states) {
 }
 for (const [id, name, cc, lat, lon] of REGIONS) rows.push([id, name, '', cc, '', lat, lon, 0, 2, tzOf(lat, lon)]);
 if (new Set(rows.map(r => r[0])).size !== rows.length) throw new Error('two places share an id');
+
+// Today's names (scripts/place-names.mjs); the biggest place of that name, and the name it had still finds it.
+const ascii = s => s.replace(/[øØ]/g, 'o').replace(/[łŁ]/g, 'l').replace(/[đĐðÐ]/g, 'D').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const keyOf = (cc, name) => `${cc}:${ascii(name)}`.toLowerCase();
+const cityAt = new Map();
+for (const r of rows.slice(0, cityCount)) if (!cityAt.has(keyOf(r[3], r[1]))) cityAt.set(keyOf(r[3], r[1]), r);
+const unknown = [];
+for (const [key, [show, ...others]] of Object.entries(NAMES)) {
+  const r = cityAt.get(key.toLowerCase());
+  if (!r) { unknown.push(key); continue; }
+  const old = r[1];
+  r[1] = show;
+  r[2] = [...new Set([ascii(old), ...others, ...(r[2] ? [r[2]] : [])])].filter(n => n.toLowerCase() !== show.toLowerCase()).join('|');
+}
+if (unknown.length) throw new Error(`place-names.mjs names places that aren't in the index: ${unknown.join(', ')}`);
 
 const cont = {};
 for (const cc of new Set(rows.map(r => r[3]))) cont[cc] = countries[cc]?.continent ?? '';

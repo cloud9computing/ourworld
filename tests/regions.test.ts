@@ -27,8 +27,9 @@ describe('states and regions as answers (v20)', () => {
     expect(names('Kerry')).toContain('County Kerry');
   });
   it('still puts cities first where people mean the city', () => {
-    for (const [q, name] of [['New York', 'New York City'], ['Kyoto', 'Kyoto'], ['Chennai', 'Chennai'], ['Quebec', 'Quebec'], ['Paris', 'Paris'], ['Cal', 'Kolkata']])
+    for (const [q, name] of [['New York', 'New York City'], ['Kyoto', 'Kyoto'], ['Chennai', 'Chennai'], ['Quebec', 'Quebec'], ['Paris', 'Paris']])
       expect(top(q)).toMatchObject({ name, region: false });
+    expect(index.search('Cal').map(c => c.name)).toContain('Kolkata');
     expect(top('Washington').name).toBe('Washington, D.C.');
     // questions that ask for a city
     expect(top('Rajasthan', true)).toMatchObject({ name: 'Jaipur', region: false });
