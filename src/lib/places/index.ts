@@ -54,19 +54,13 @@ export function countryName(cc: string): string {
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Well-known places that aren't cities in the index, mapped to the nearest city that is. */
-/** Keys are what people type; values are the index name (normalised) and country. */
+/**
+ * Short forms, and places that aren't in the index mapped to the nearest one that is. Keys are what people type; values
+ * are the index name (normalised) and country. Old and other names live with the data: scripts/place-names.mjs.
+ */
 const ALIASES: Record<string, [string, string]> = {
-  // places that aren't cities
-  bali: ['bali', 'ID'], goa: ['goa', 'IN'], santorini: ['santorini', 'GR'],
-  maui: ['lahaina', 'US'], 'cote d azur': ['french riviera', 'FR'], washington: ['washington d c', 'US'],
-  langkawi: ['langkawi', 'MY'], coorg: ['madikeri', 'IN'], alleppey: ['alappuzha', 'IN'], mysuru: ['mysore', 'IN'],
-  // English and older names
-  seville: ['sevilla', 'ES'], cologne: ['koln', 'DE'], bruges: ['brugge', 'BE'], nuremberg: ['nurnberg', 'DE'],
-  lucerne: ['luzern', 'CH'], gothenburg: ['goteborg', 'SE'], marrakech: ['marrakesh', 'MA'], saigon: ['ho chi minh city', 'VN'],
-  kiev: ['kyiv', 'UA'], calcutta: ['kolkata', 'IN'], madras: ['chennai', 'IN'], pondicherry: ['puducherry', 'IN'],
-  kochi: ['cochin', 'IN'], bangalore: ['bengaluru', 'IN'], bombay: ['mumbai', 'IN'], peking: ['beijing', 'CN'],
-  nyc: ['new york city', 'US'], 'new york': ['new york city', 'US'], la: ['los angeles', 'US'], sf: ['san francisco', 'US'],
+  maui: ['lahaina', 'US'], 'cote d azur': ['french riviera', 'FR'], washington: ['washington d c', 'US'], marrakech: ['marrakesh', 'MA'],
+  madras: ['chennai', 'IN'], nyc: ['new york city', 'US'], 'new york': ['new york city', 'US'], la: ['los angeles', 'US'], sf: ['san francisco', 'US'],
 };
 
 /**
@@ -81,6 +75,10 @@ export function plainName(name: string): string {
 /** Is this city in that state? Both carry GeoNames' code for it. */
 export const isInside = (c: Place, r: Place) => !c.region && !!r.region && !!r.admin && c.cc === r.cc && c.admin === r.admin;
 
+/** Roughly how a name sounds, so spellings of the same name meet: doubled letters, a silent h, w or v, ee or i. */
+export const soundOf = (name: string) => name.replace(/ph/g, 'f').replace(/h/g, '').replace(/w/g, 'v').replace(/ee|iy|y/g, 'i').replace(/oo|ou/g, 'u')
+  .replace(/ck|c|q/g, 'k').replace(/z/g, 's').replace(/ /g, '').replace(/(.)\1+/g, '$1');
+
 export function buildIndex(data: CityData): CityIndex {
   const { v: version, rows } = data;
   const small = new Set(data.small ?? []);
@@ -91,6 +89,9 @@ export function buildIndex(data: CityData): CityIndex {
   const byId = new Map(cities.map(c => [c.id, c]));
   const names = cities.map(c => norm(c.name));
   const alts = rows.map(r => norm(r[2]));
+  // each other name in full ("Trichy|Trichinopoly"), and how every name sounds
+  const others = rows.map(r => (r[2] ? r[2].split('|').map(norm) : []));
+  const sounds = cities.map((_, i) => [names[i], ...others[i]].map(soundOf));
   const countries = new Map<string, string>();
   for (const c of cities) if (!countries.has(c.cc)) countries.set(c.cc, norm(c.country));
   const capitalOf = new Map<string, City>();
@@ -114,14 +115,20 @@ export function buildIndex(data: CityData): CityIndex {
     if (q.length < 2) return [];
     const out: City[] = [];
     const seen = new Set<number>();
-    const add = (c?: City) => { if (c && !seen.has(c.id) && out.length < limit) { seen.add(c.id); out.push(c); } };
+    const add = (c?: City) => {
+      if (!c || seen.has(c.id) || out.length >= limit) return;
+      seen.add(c.id);
+      // the index has a few places twice, under an old and a new name: shown once
+      if (!out.some(o => o.name === c.name && o.cc === c.cc && !!o.region === !!c.region && distanceKm(o, c) < 25)) out.push(c);
+    };
     for (const [key, [target, cc]] of Object.entries(ALIASES)) {
       if (key === q || (q.length >= 3 && key.startsWith(q))) add(cities.find((c, i) => names[i] === target && c.cc === cc));
     }
     // a state typed in full comes first, with its best-known cities under it
     const exact = regions.filter(r => r.name === q || r.alt === q).slice(0, 2);
     exact.forEach(r => add(r.c));
-    for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i] === q) add(cities[i]);
+    // the name in full, today's or another one ("Palghat", "Trichy"), biggest city first
+    for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i] === q || others[i].includes(q)) add(cities[i]);
     exact.forEach(r => citiesIn(r.c, 3).forEach(add));
     // a country typed alone suggests its capital and best-known cities
     for (const [cc, cname] of countries) if (cname === q || (q.length >= 4 && cname.startsWith(q))) { add(capitalOf.get(cc)); topOf.get(cc)?.forEach(add); }
@@ -130,10 +137,15 @@ export function buildIndex(data: CityData): CityIndex {
       add(cities[names.findIndex((n, i) => !cities[i].region && n.startsWith(q))]);
       const starts = regions.filter(r => r.name.startsWith(q) || r.alt.startsWith(q));
       [...starts, ...regions.filter(r => r.name.includes(' ' + q))].filter((r, i, l) => l.indexOf(r) === i).slice(0, 2).forEach(r => add(r.c));
+      // and up to two cities by the start of another name ("Calcu", "Palgh")
+      cities.filter((_, i) => others[i].some(n => n.startsWith(q))).slice(0, 2).forEach(add);
     }
     for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i].startsWith(q)) add(cities[i]);
     for (let i = 0; i < cities.length && out.length < limit; i++) if (names[i].includes(' ' + q) || alts[i].split(' ').some(w => w.startsWith(q))) add(cities[i]);
     if (out.length < 3 && q.length >= 4) {
+      // spelt the way it sounds: "Trissur", "Kozhikkod", "Kanniyakumari"
+      const s = soundOf(q);
+      if (s.length >= 3) for (let i = 0; i < cities.length && out.length < limit; i++) if (sounds[i].some(n => n.startsWith(s))) add(cities[i]);
       for (let i = 0; i < cities.length && out.length < limit; i++) if (within1(names[i].slice(0, q.length), q)) add(cities[i]);
     }
     return out;
