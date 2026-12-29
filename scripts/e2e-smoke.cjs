@@ -191,6 +191,9 @@ async function answerAll(page, cities, shots) {
     // v11: no "Take your time", and no place name repeated outside its card on the screen (except the decision ask)
     const body = await ravi.locator('.reveal-body').innerText();
     if (/Take your time/.test(body)) throw new Error('"Take your time" is still shown');
+    // the label on a card already says whose answer it is: no second line for it
+    const countries = await ravi.locator('.card .country').allTextContents();
+    if (countries.some(c => /answer/.test(c))) throw new Error(`a card says whose answer it is twice: ${countries.join(' | ')}`);
     const onCards = await ravi.locator('.card .city').allTextContents();
     const elsewhere = (await ravi.locator('.reveal-q, .outcome p, .prompt-card').allTextContents()).join(' | ');
     // (v20: a state and a city in it are the exception, since how they fit together is the point)

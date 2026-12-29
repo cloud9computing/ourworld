@@ -298,7 +298,6 @@ form { display: grid; gap: 18px; }
 .card .who { font-size: 10px; letter-spacing: .18em; margin-top: 8px; }
 .card .city { font-size: 28px; }
 .card .country { font-size: 13px; }
-.card .whose { color: #8d8698; }
 /* "Not yet": the card glows pink, with two soft rings expanding behind it */
 .card.discover { border-color: var(--pink); box-shadow: 0 0 28px rgba(255, 46, 126, .45); }
 .cards.discovered .ring { position: absolute; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(255, 46, 126, .5); transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none; animation: discoverRing 2.2s ease-out forwards; }
