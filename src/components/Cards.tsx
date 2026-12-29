@@ -13,12 +13,12 @@ export function PromptCard({ ask, text, lead }: { ask: string; text: string; lea
  * A place card (v19): a small label, the place and its country. Where it is shows on the reveal's globe, so the
  * card carries no map of its own.
  */
-export function PlaceCard({ label, city, sub, cls = '' }: { label: string; city?: City; sub?: string; cls?: string }) {
+export function PlaceCard({ label, city, cls = '' }: { label: string; city?: City; cls?: string }) {
   return (
     <div className={`card name-card ${cls}`}>
       <span className="who">{label}</span>
       {city
-        ? <><span className={`city ${nameSize(city.name)}`}>{city.name}</span><span className="country">{city.country}{sub && <span className="whose"> · {sub}</span>}</span></>
+        ? <><span className={`city ${nameSize(city.name)}`}>{city.name}</span><span className="country">{city.country}</span></>
         : <span className="country">Skipped</span>}
     </div>
   );

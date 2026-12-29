@@ -119,8 +119,8 @@ export function Reveal({ a, b, tier, round, questions, index, land, mask, been, 
   let body: JSX.Element;
   let title: string;
   let ready = true;
-  const card = (label: string, city: City | undefined, sub?: string, cls = '') =>
-    <PlaceCard label={label} city={city} sub={sub} cls={cls} />;
+  const card = (label: string, city: City | undefined, cls = '') =>
+    <PlaceCard label={label} city={city} cls={cls} />;
   // where the stage looks on this beat: never at an answer before its card is turned over (v19 section 2)
   let aim: Aim = { kind: 'home' };
   let arc: [number, number] | undefined;
@@ -177,22 +177,22 @@ export function Reveal({ a, b, tier, round, questions, index, land, mask, been, 
       if (p1 !== undefined && p2 !== undefined && p1 !== p2) { aim = { kind: 'fit', ids: [p1, p2] }; arc = [p1, p2]; }
       else if (p1 !== undefined || p2 !== undefined) aim = { kind: 'place', id: (p1 ?? p2)! };
     }
-    // cards are labelled by who the answer is about on questions about each other (v11 section 3)
-    const label1 = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(a.name, b.name) : copy.answerOf(a.name);
-    const label2 = guess ? copy.answerOf(second.name) : about ? q.aboutLabel!(b.name, a.name) : copy.answerOf(b.name);
-    const sub1 = about ? copy.answerOf(a.name) : undefined, sub2 = about ? copy.answerOf(b.name) : undefined;
+    // on questions about each other, cards are labelled by who the answer is about (v11 section 3), which also says
+    // whose answer it is; a skipped one has nothing to say, so it only says whose it was
+    const label1 = guess ? copy.guessOf(first.name) : about && c1 ? q.aboutLabel!(a.name, b.name) : copy.answerOf(a.name);
+    const label2 = guess ? copy.answerOf(second.name) : about && c2 ? q.aboutLabel!(b.name, a.name) : copy.answerOf(b.name);
     const mergedLabel = guess ? copy.guessOf(first.name) : about ? q.aboutLabel!(copy.bothOfYou, copy.bothOfYou.toLowerCase()) : copy.bothOfYou;
     title = sharedText(q);
     body = (<>
       {merged ? (
-        <div className="cards one matched">{card(mergedLabel, c1, undefined, 'glow')}</div>
+        <div className="cards one matched">{card(mergedLabel, c1, 'glow')}</div>
       ) : (
         <div className={`cards two ${isSame ? 'merging' : ''}`}>
           <Flip shown={flipped >= 1} prompt={copy.tapToSee(second.name, guess ? copy.guessOf(first.name) : first.name)} onFlip={() => setFlipped(1)} enabled={flipped === 0}>
-            {card(label1, c1, sub1)}
+            {card(label1, c1)}
           </Flip>
           <Flip shown={flipped >= 2} prompt={copy.tapToSee(first.name, second.name)} onFlip={() => setFlipped(2)} enabled={flipped === 1}>
-            {card(label2, c2, sub2)}
+            {card(label2, c2)}
           </Flip>
         </div>
       )}
